@@ -288,24 +288,26 @@ async function seed() {
     );
   }
 
-  // 7. Demo ReactFlow Workflow
+  // 7. Demo ReactFlow Workflow (matches custom nodeTypes in WorkflowCanvas.tsx: profile -> scene -> shotBundle -> outfit -> output)
   const workflow = {
     _id: 'wf_demo_editorial',
     id: 'wf_demo_editorial',
     name: 'Editorial Starter Workflow',
-    description: 'Links demo AI actor, outfit, scene, and 3-shot bundle',
+    description: 'Links demo AI actor, scene, 3-shot bundle, outfit, and output generator node',
     nodes: [
-      { id: 'n_profile', type: 'default', position: { x: 40, y: 120 }, data: { label: 'Actor: Linh (Demo AI Actor)', entityType: 'profile', entityId: demoProfile.id } },
-      { id: 'n_outfit', type: 'default', position: { x: 300, y: 40 }, data: { label: 'Outfit: Mustard Off-Shoulder Street Set', entityType: 'outfit', entityId: 'outfit_mustard_casual' } },
-      { id: 'n_scene', type: 'default', position: { x: 300, y: 200 }, data: { label: 'Scene: Cozy Warm Cafe', entityType: 'scene', entityId: 'scene_demo_cafe' } },
-      { id: 'n_bundle', type: 'default', position: { x: 580, y: 120 }, data: { label: 'Bundle: Editorial 3-Shot Pack (3 shots)', entityType: 'bundle', entityId: 'bundle_editorial_3' } },
+      { id: 'profile_1', type: 'profile', position: { x: 20, y: 120 }, data: { profileId: demoProfile.id } },
+      { id: 'scene_2', type: 'scene', position: { x: 280, y: 120 }, data: { sceneId: 'scene_demo_cafe' } },
+      { id: 'shotBundle_3', type: 'shotBundle', position: { x: 630, y: 120 }, data: { bundleId: 'bundle_editorial_3' } },
+      { id: 'outfit_4', type: 'outfit', position: { x: 980, y: 120 }, data: { outfitId: 'outfit_mustard_casual', outfitImageUrl: imgStreet ? imgStreet.url : '' } },
+      { id: 'output_5', type: 'output', position: { x: 1340, y: 120 }, data: { taskCount: 3 } },
     ],
     edges: [
-      { id: 'e1', source: 'n_profile', target: 'n_outfit', animated: true },
-      { id: 'e2', source: 'n_profile', target: 'n_scene', animated: true },
-      { id: 'e3', source: 'n_outfit', target: 'n_bundle', animated: true },
-      { id: 'e4', source: 'n_scene', target: 'n_bundle', animated: true },
+      { id: 'e_profile_scene', source: 'profile_1', target: 'scene_2' },
+      { id: 'e_scene_bundle', source: 'scene_2', target: 'shotBundle_3' },
+      { id: 'e_bundle_outfit', source: 'shotBundle_3', target: 'outfit_4' },
+      { id: 'e_outfit_output', source: 'outfit_4', target: 'output_5' },
     ],
+    created_at: nowIso,
     updated_at: nowIso,
   };
   await upsertDoc('config_workflows', { _id: workflow._id }, workflow);
