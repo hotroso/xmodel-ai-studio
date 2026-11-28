@@ -15,6 +15,7 @@ services:
       - xmodel-net
 
   backend:
+    image: ghcr.io/hotroso/xmodel-ai-studio-backend:${IMAGE_TAG:-latest}
     build:
       context: ./backend
     restart: unless-stopped
@@ -57,6 +58,7 @@ services:
       - xmodel-net
 
   image-queue:
+    image: ghcr.io/hotroso/xmodel-ai-studio-image-queue:${IMAGE_TAG:-latest}
     build:
       context: ./image-queue
     restart: unless-stopped
@@ -77,6 +79,7 @@ services:
       - xmodel-net
 
   ai-worker:
+    image: ghcr.io/hotroso/xmodel-ai-studio-ai-worker:${IMAGE_TAG:-latest}
     build:
       context: ./ai-worker
     restart: unless-stopped
@@ -99,6 +102,7 @@ services:
       - xmodel-net
 
   frontend:
+    image: ghcr.io/hotroso/xmodel-ai-studio-frontend:${IMAGE_TAG:-latest}
     build:
       context: ./frontend
       args:

@@ -1,6 +1,7 @@
 # XModel AI Studio
 
 [![CI](https://github.com/hotroso/xmodel-ai-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/hotroso/xmodel-ai-studio/actions/workflows/ci.yml)
+[![Publish Packages](https://github.com/hotroso/xmodel-ai-studio/actions/workflows/publish.yml/badge.svg)](https://github.com/hotroso/xmodel-ai-studio/actions/workflows/publish.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
 An open-source, self-hosted **Consistent AI Character / Actor Image Studio** by **[Hotroso](https://github.com/hotroso)**, powered by **Google Gemini (`gemini-2.5-flash-image`)**, **MongoDB**, and a multi-service Docker architecture.
@@ -70,9 +71,27 @@ Edit `.env` and set:
 
 ### 2. Start all services
 
+Using prebuilt images from **GitHub Container Registry (GHCR)**:
+
+```bash
+docker compose pull
+docker compose up -d
+```
+
+Or build locally from source:
+
 ```bash
 docker compose up -d --build
 ```
+
+#### Published Docker Packages (GHCR)
+
+| Service | Image |
+|---|---|
+| **Frontend** | `ghcr.io/hotroso/xmodel-ai-studio-frontend:latest` |
+| **Backend API** | `ghcr.io/hotroso/xmodel-ai-studio-backend:latest` |
+| **AI Worker** | `ghcr.io/hotroso/xmodel-ai-studio-ai-worker:latest` |
+| **Image Queue** | `ghcr.io/hotroso/xmodel-ai-studio-image-queue:latest` |
 
 ### 3. Access the services
 
