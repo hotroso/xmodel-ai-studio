@@ -64,10 +64,11 @@ app.use('/rest/v1/:table', (req, res, next) => {
   return validateTable(req, res, next);
 });
 
-// Rate limiting
+// Rate limiting (skip internal service-to-service worker requests)
 app.use('/rest/v1', rateLimit({
   windowMs: 60 * 1000,
   max: parseInt(process.env.RATE_LIMIT || '300'),
+  skip: (req) => req.user?.authType === 'apikey',
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Too many requests, please try again later' }

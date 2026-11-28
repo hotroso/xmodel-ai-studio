@@ -3,7 +3,7 @@ import { GoogleGenAI, HarmCategory, HarmBlockThreshold } from "@google/genai";
 import { AspectRatio, CharacterProfile, GeneratedResultDto, Outfit, Scene, Shot, getXImageUrl } from "../types";
 import { buildSystemInstruction, buildUserPrompt } from "@/utils/PromptHelper";
 import { resolveUrlToBase64 } from "@/utils/ImageHelper.ts";
-import { GEMINI_API_KEYS, GEMINI_MODEL, GEMINI_SAFETY_THRESHOLD, DEFAULT_ASPECT_RATIO } from "../config";
+import { GEMINI_API_KEYS, GEMINI_MODEL, GEMINI_IMAGE_SIZE, GEMINI_SAFETY_THRESHOLD, DEFAULT_ASPECT_RATIO } from "../config";
 
 export interface GenerationOptions {
     character: CharacterProfile;
@@ -121,12 +121,18 @@ export class GeminiService {
 
             // 4. Text prompt
             parts.push({ text: userPrompt });
+            const imageConfig: Record<string, string> = { aspectRatio };
+            if (GEMINI_IMAGE_SIZE) {
+                imageConfig.imageSize = GEMINI_IMAGE_SIZE;
+            }
+
             const req = {
                 model: GEMINI_MODEL,
-                contents: { parts },
+                contents: [{ role: 'user', parts }],
                 config: {
+                    responseModalities: ['IMAGE'],
                     systemInstruction,
-                    imageConfig: { aspectRatio },
+                    imageConfig,
                     safetySettings: [
                         { category: HarmCategory.HARM_CATEGORY_HARASSMENT, threshold: safetyThreshold },
                         { category: HarmCategory.HARM_CATEGORY_HATE_SPEECH, threshold: safetyThreshold },
@@ -140,9 +146,11 @@ export class GeminiService {
 
             let imageUrl = "";
             if (response.candidates?.[0]?.content?.parts) {
-                for (const part of response.candidates[0].content.parts) {
-                    if (part.inlineData) {
-                        imageUrl = `data:image/png;base64,${part.inlineData.data}`;
+                for (const part of response.candidates[0].content.parts as any[]) {
+                    if (part.thought) continue;
+                    if (part.inlineData?.data) {
+                        const mime = part.inlineData.mimeType || 'image/png';
+                        imageUrl = `data:${mime};base64,${part.inlineData.data}`;
                         break;
                     }
                 }

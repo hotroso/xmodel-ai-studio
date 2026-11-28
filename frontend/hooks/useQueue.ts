@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { GenerationState, CharacterProfile, Scene, QueueItem, Outfit, Shot } from '../types';
 import { geminiService } from '../services/geminiService';
 import { persistenceService } from '../services/persistenceService';
@@ -71,10 +71,10 @@ export const useQueue = (
     await persistenceService.clearQueue();
   };
 
-  const refreshQueue = async () => {
+  const refreshQueue = useCallback(async () => {
     const latest = await persistenceService.loadQueue();
     setGenState(prev => ({ ...prev, queue: latest }));
-  };
+  }, []);
 
   // In Queue-Only mode (default in v2.0), the server-side `ai-worker` processes the queue.
   // Direct browser generation only runs when VITE_QUEUE_ONLY=false.

@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { GenerationState, TrackingLog } from '../types';
 import { persistenceService } from '../services/persistenceService';
 import { IS_QUEUE_ONLY } from '../services/authService';
@@ -19,6 +19,8 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   const [logs, setLogs] = useState<TrackingLog[]>([]);
   const [totalGenerated, setTotalGenerated] = useState(0);
   const [loading, setLoading] = useState(true);
+  const refreshQueueRef = useRef(onRefreshQueue);
+  refreshQueueRef.current = onRefreshQueue;
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -29,11 +31,11 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       ]);
       setLogs(trackingLogs);
       setTotalGenerated(count);
-      await onRefreshQueue();
+      await refreshQueueRef.current();
     } finally {
       setLoading(false);
     }
-  }, [onRefreshQueue]);
+  }, []);
 
   useEffect(() => {
     loadData();
