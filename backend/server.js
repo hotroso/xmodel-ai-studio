@@ -7,6 +7,9 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { connectDb, getDb, ObjectId } = require('./db');
+const { AUTH_ENABLED, authenticate, registerAuthRoutes } = require('./auth');
+const { validateTable } = require('./collections');
+const { IMAGE_PROCESSOR_MODE, processUploadedImage } = require('./imageProcessor');
 
 const app = express();
 
@@ -17,33 +20,49 @@ const upload = multer({
 });
 
 // Middleware
-app.use(cors());
+app.use(cors({
+  origin: process.env.CORS_ORIGIN || '*',
+  exposedHeaders: ['X-Total-Count', 'RateLimit-Limit', 'RateLimit-Remaining', 'RateLimit-Reset']
+}));
 app.use(express.json({ limit: '50mb' }));
 
-// Public health check & static tracker (before API key auth)
+// Public health check, auth routes & static tracker (before auth middleware)
 app.get('/health', (req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  res.json({
+    status: 'ok',
+    version: '2.0.0',
+    authEnabled: AUTH_ENABLED,
+    imageProcessorMode: IMAGE_PROCESSOR_MODE,
+    timestamp: new Date().toISOString()
+  });
 });
 
 app.get('/tracker.html', (req, res) => {
   res.sendFile(path.join(__dirname, 'tracker.html'));
 });
 
-// Auth middleware
-const authenticate = (req, res, next) => {
-  const apiKey = req.headers.apikey || req.query.apikey;
-  const validKeys = (process.env.API_KEYS || '')
-    .split(',')
-    .map(k => k.trim())
-    .filter(Boolean);
-
-  if (!apiKey || !validKeys.includes(apiKey)) {
-    return res.status(401).json({ error: 'Unauthorized' });
+// Optional built-in static CDN serving for standalone local dev
+const staticCdnDir = process.env.CDN_DIR || path.join(__dirname, '../cdn/images');
+app.use('/cdn/images', express.static(staticCdnDir, {
+  maxAge: '1y',
+  immutable: true,
+  setHeaders: (res) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
   }
-  next();
-};
+}));
 
+// Register /auth/config, /auth/login, /auth/me
+registerAuthRoutes(app);
+
+// Protect all API & upload routes below
 app.use(authenticate);
+
+// Enforce collection whitelist on all /rest/v1 routes
+app.use('/rest/v1/bulk/:table', validateTable);
+app.use('/rest/v1/:table', (req, res, next) => {
+  if (req.params.table === 'bulk') return next();
+  return validateTable(req, res, next);
+});
 
 // Rate limiting
 app.use('/rest/v1', rateLimit({
@@ -564,8 +583,7 @@ app.post('/images', upload.single('file'), async (req, res) => {
 
     // Check duplicate
     if (fs.existsSync(destination)) {
-      // Queue processing for existing file too
-      queueImageProcessing(destination, hash);
+      await processUploadedImage(destination, hash, ext);
 
       return res.json({
         id: hash,
@@ -589,8 +607,8 @@ app.post('/images', upload.single('file'), async (req, res) => {
     };
     fs.writeFileSync(path.join(cdnDir, `${hash}.json`), JSON.stringify(metadata, null, 2));
 
-    // Queue image processing (watermark)
-    queueImageProcessing(destination, hash);
+    // Process image (sharp node processor and/or PHP queue depending on IMAGE_PROCESSOR_MODE)
+    await processUploadedImage(destination, hash, ext);
 
     res.status(201).json({
       id: hash,
@@ -604,44 +622,14 @@ app.post('/images', upload.single('file'), async (req, res) => {
   }
 });
 
-// Queue image processing function
-function queueImageProcessing(filePath, hash) {
-  try {
-    const queueDir = process.env.QUEUE_DIR || path.join(__dirname, '../image-queue/queue');
-
-    console.log(`📂 Queue Directory: ${queueDir}`);
-
-    // Create queue directory if not exists
-    if (!fs.existsSync(queueDir)) {
-      console.log('mkdir queueDir', queueDir)
-      fs.mkdirSync(queueDir, { recursive: true });
-    }
-
-    const job = {
-      id: `${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-      hash: hash,
-      file_path: filePath,
-      owner: process.env.OWNER_NAME || 'XModel AI Studio',
-      created_at: Math.floor(Date.now() / 1000)
-    };
-
-    const jobFile = path.join(queueDir, `${job.id}.json`);
-    fs.writeFileSync(jobFile, JSON.stringify(job, null, 2));
-
-    console.log(`✅ Queued image processing: ${job.id} -> ${jobFile}`);
-  } catch (error) {
-    console.error('❌ Failed to queue image processing:', error);
-    console.error(error.stack);
-  }
-}
-
 // Start server
 const PORT = process.env.PORT || 3000;
 
 connectDb().then(() => {
   app.listen(PORT, () => {
-    console.log(`🚀 Server running on port ${PORT}`);
+    console.log(`🚀 XModel AI Studio Backend v2.0 running on port ${PORT}`);
     console.log(`📡 API: http://localhost:${PORT}/rest/v1/`);
+    console.log(`🔐 Auth Enabled: ${AUTH_ENABLED} | 🖼️  Image Processor: ${IMAGE_PROCESSOR_MODE}`);
   });
 });
 

@@ -859,6 +859,18 @@ export const persistenceService = {
     }
   },
 
+  async updateTaskStatus(taskId: string, status: 'pending' | 'processing' | 'completed' | 'failed') {
+    try {
+      await apiFetch(`/rest/v1/queue?id=${encodeURIComponent(taskId)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status })
+      });
+      await this.touchQueueMetadata();
+    } catch (err) {
+      console.error(`Failed to update task ${taskId} status`, err);
+    }
+  },
+
   async completeTask(taskId: string) {
     try {
       await apiFetch(`/rest/v1/queue?id=${encodeURIComponent(taskId)}`, {

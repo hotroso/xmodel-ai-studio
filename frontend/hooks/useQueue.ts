@@ -1,14 +1,15 @@
 import { useState, useEffect } from 'react';
-import { GenerationState, CharacterProfile, Scene, QueueItem, Shot } from '../types';
+import { GenerationState, CharacterProfile, Scene, QueueItem, Outfit, Shot } from '../types';
 import { geminiService } from '../services/geminiService';
 import { persistenceService } from '../services/persistenceService';
 import { storageService } from '../services/storageService';
+import { IS_QUEUE_ONLY } from '../services/authService';
 
 const GENERATION_DELAY_MS = 3000;
 
 export const useQueue = (
   scenes: Scene[],
-  setScenes: React.Dispatch<React.SetStateAction<Scene[]>>,
+  _setScenes: React.Dispatch<React.SetStateAction<Scene[]>>,
   profiles: CharacterProfile[],
   activeProfileId: string,
   updateActiveProfile: (profile: CharacterProfile) => void,
@@ -23,20 +24,38 @@ export const useQueue = (
     error: null
   });
 
-  const addToQueue = (sceneId: string) => {
-    const scene = scenes.find(s => s.id === sceneId);
-    if (!scene?.shots?.length) return false;
-    
-    const newTasks = scene.shots.map(sh => ({
-      id: `task_${Date.now()}_${Math.random()}`,
+  const enqueueShots = (
+    scene: Scene,
+    profile: CharacterProfile,
+    shots: Shot[],
+    outfit?: Outfit | null
+  ): number | false => {
+    if (!shots.length) return false;
+
+    const now = Date.now();
+    const newTasks: QueueItem[] = shots.map((sh, idx) => ({
+      id: `task_${now}_${idx}_${Math.random().toString(36).substring(2, 7)}`,
       sceneId: scene.id,
-      profileId: activeProfileId,
-      shot: sh
+      profileId: profile.id,
+      shot: sh,
+      status: 'pending',
+      created_at: new Date().toISOString(),
+      sceneSnapshot: scene,
+      profileSnapshot: profile,
+      shotSnapshot: sh,
+      outfitSnapshot: outfit || null,
     }));
-    
+
     setGenState(prev => ({ ...prev, queue: [...prev.queue, ...newTasks] }));
     newTasks.forEach(t => persistenceService.enqueue(t));
     return newTasks.length;
+  };
+
+  const addToQueue = (sceneId: string, outfit?: Outfit | null) => {
+    const scene = scenes.find(s => s.id === sceneId);
+    const profile = profiles.find(p => p.id === activeProfileId);
+    if (!scene?.shots?.length || !profile) return false;
+    return enqueueShots(scene, profile, scene.shots, outfit);
   };
 
   const togglePause = () => {
@@ -52,20 +71,28 @@ export const useQueue = (
     await persistenceService.clearQueue();
   };
 
-  // Queue processor
+  const refreshQueue = async () => {
+    const latest = await persistenceService.loadQueue();
+    setGenState(prev => ({ ...prev, queue: latest }));
+  };
+
+  // In Queue-Only mode (default in v2.0), the server-side `ai-worker` processes the queue.
+  // Direct browser generation only runs when VITE_QUEUE_ONLY=false.
   useEffect(() => {
+    if (IS_QUEUE_ONLY) return;
+
     const processNext = async () => {
       if (genState.isGenerating || genState.queue.length === 0 || genState.isPaused) return;
 
       const nextTask = genState.queue[0];
       const remainingQueue = genState.queue.slice(1);
-      
+
       await persistenceService.dequeue(nextTask.id);
       setGenState(prev => ({ ...prev, isGenerating: true, currentSceneId: nextTask.sceneId, queue: remainingQueue }));
 
-      const targetScene = scenes.find(s => s.id === nextTask.sceneId);
-      const targetProfile = profiles.find(p => p.id === nextTask.profileId);
-      
+      const targetScene = nextTask.sceneSnapshot || scenes.find(s => s.id === nextTask.sceneId);
+      const targetProfile = nextTask.profileSnapshot || profiles.find(p => p.id === nextTask.profileId);
+
       if (!targetScene || !targetProfile) {
         setGenState(prev => ({ ...prev, isGenerating: false, currentSceneId: null }));
         return;
@@ -77,37 +104,38 @@ export const useQueue = (
           character: targetProfile,
           scene: targetScene,
           creatorName: userName,
-          shot: nextTask.shot,
+          shot: nextTask.shot || nextTask.shotSnapshot,
           outfitImage
         });
-        
+
         const publicUrl = await storageService.uploadImage(imageUrl, `generated/${targetScene.id}/${targetProfile.id}`);
-        
-        // Save to generated_images table
-        const shotName = nextTask.shot ? `${nextTask.shot.role} - ${nextTask.shot.shot_type}` : 'Single Shot';
+        const shotObj = nextTask.shot || nextTask.shotSnapshot;
+        const shotName = shotObj ? `${shotObj.role} - ${shotObj.shot_type}` : 'Single Shot';
+
         await persistenceService.saveGeneratedImage({
-          id: `img_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-          scene_id: nextTask.sceneId,
-          profile_id: nextTask.profileId,
-          shot_id: nextTask.shot?.shot_id || null,
+          id: `img_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
+          scene_id: targetScene.id,
+          profile_id: targetProfile.id,
+          shot_id: shotObj?.shot_id || null,
           shot_name: shotName,
           url: publicUrl,
+          outfit_id: nextTask.outfitSnapshot?.id || null,
           created_at: new Date().toISOString()
         });
 
-        if (nextTask.profileId === activeProfileId && !targetProfile.referenceImage) {
+        if (targetProfile.id === activeProfileId && !targetProfile.referenceImage) {
           updateActiveProfile({ ...targetProfile, referenceImage: publicUrl });
         }
 
         setTimeout(() => setGenState(prev => ({ ...prev, isGenerating: false, currentSceneId: null })), GENERATION_DELAY_MS);
       } catch (err: any) {
         const isQuota = err.message.toLowerCase().includes("quota") || err.message.includes("429");
-        setGenState(prev => ({ ...prev, isGenerating: false, currentSceneId: null, isPaused: isQuota, error: `Lỗi: ${err.message}` }));
+        setGenState(prev => ({ ...prev, isGenerating: false, currentSceneId: null, isPaused: isQuota, error: `Error: ${err.message}` }));
       }
     };
 
     processNext();
   }, [genState.queue, genState.isGenerating, genState.isPaused, scenes, profiles, userName, sceneOutfits]);
 
-  return { genState, setGenState, addToQueue, togglePause, clearQueue };
+  return { genState, setGenState, addToQueue, enqueueShots, togglePause, clearQueue, refreshQueue };
 };

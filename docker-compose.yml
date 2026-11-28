@@ -29,10 +29,22 @@ services:
       PORT: 3000
       MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017/modelai}
       MONGODB_DB: ${MONGODB_DB:-modelai}
-      API_KEYS: ${API_KEYS:-dev-api-key-change-me}
+      AUTH_ENABLED: ${AUTH_ENABLED:-true}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
+      ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-}
+      JWT_SECRET: ${JWT_SECRET:-change-me-to-a-long-random-secret}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-internal-worker-key-change-me}
+      API_KEYS: ${API_KEYS:-internal-worker-key-change-me}
       RATE_LIMIT: ${RATE_LIMIT:-300}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+      IMAGE_PROCESSOR_MODE: ${IMAGE_PROCESSOR_MODE:-node}
+      BACKUP_ORIGINALS: ${BACKUP_ORIGINALS:-true}
+      THUMB_MAX_WIDTH: ${THUMB_MAX_WIDTH:-400}
       CDN_URL: ${CDN_PUBLIC_URL:-http://localhost:8081/images}
       CDN_DIR: /data/cdn/images
+      CDN_BASE_DIR: /data/cdn
       QUEUE_DIR: /data/queue/queue
       OWNER_NAME: ${OWNER_NAME:-XModel AI Studio}
     volumes:
@@ -57,10 +69,14 @@ services:
     networks:
       - xmodel-net
 
+  # Optional legacy PHP + Python (Pillow + piexif + LSB steganography) image processor
+  # Enable with: IMAGE_PROCESSOR_MODE=queue docker compose --profile php-queue up -d
   image-queue:
     image: ghcr.io/hotroso/xmodel-ai-studio-image-queue:${IMAGE_TAG:-latest}
     build:
       context: ./image-queue
+    profiles:
+      - php-queue
     restart: unless-stopped
     depends_on:
       backend:
@@ -88,12 +104,17 @@ services:
         condition: service_healthy
     environment:
       API_URL: http://backend:3000
-      BACKEND_API_KEY: ${BACKEND_API_KEY:-dev-api-key-change-me}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-internal-worker-key-change-me}
       SCHEMA: ${SCHEMA:-default}
+      GEMINI_API_KEYS: ${GEMINI_API_KEYS:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash-image}
+      GEMINI_SAFETY_THRESHOLD: ${GEMINI_SAFETY_THRESHOLD:-BLOCK_MEDIUM_AND_ABOVE}
+      DEFAULT_ASPECT_RATIO: ${DEFAULT_ASPECT_RATIO:-9:16}
       IMG_BB_KEY: ${IMG_BB_KEY:-}
       CDN_URL: http://cdn/images
       STORAGE_PATH: /data/cdn/images
+      POLL_INTERVAL_SECONDS: ${POLL_INTERVAL_SECONDS:-5}
       GENERATION_DELAY_SECONDS: ${GENERATION_DELAY_SECONDS:-20}
       QUOTA_WAIT_TIME_MINUTES: ${QUOTA_WAIT_TIME_MINUTES:-60}
     volumes:
@@ -107,9 +128,9 @@ services:
       context: ./frontend
       args:
         VITE_API_URL: ${VITE_API_URL:-http://localhost:3000}
-        VITE_API_KEY: ${VITE_API_KEY:-dev-api-key-change-me}
         VITE_CDN_URL: ${VITE_CDN_URL:-http://localhost:8081}
         VITE_SCHEMA: ${SCHEMA:-default}
+        VITE_QUEUE_ONLY: ${VITE_QUEUE_ONLY:-true}
         API_KEY: ${BROWSER_GEMINI_API_KEY:-}
     restart: unless-stopped
     depends_on:

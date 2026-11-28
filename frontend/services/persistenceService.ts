@@ -1,22 +1,11 @@
+import { CharacterProfile, Scene, QueueItem, ShotBundle, Outfit, Category, WorkflowConfig, TrackingLog } from "../types";
+import { authService, API_URL } from "./authService";
 
-import { CharacterProfile, Scene, QueueItem, ShotBundle } from "../types";
-import { storageService } from "./storageService";
-import BackendAPI from "./backendAPI";
-
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
-const API_KEY = import.meta.env.VITE_API_KEY || "dev-api-key-change-me";
-const SCHEMA = import.meta.env.VITE_SCHEMA || "default";
-
-console.log('🔧 SCHEMA:', SCHEMA);
-
-const api = new BackendAPI(API_URL, API_KEY, SCHEMA);
-
-const apiFetch = async (endpoint: string, options: RequestInit = {}, retries = 3, delay = 500) => {
-  const headers = {
-    "apikey": API_KEY,
+const apiFetch = async (endpoint: string, options: RequestInit = {}, retries = 3, delay = 500): Promise<any> => {
+  const headers: Record<string, string> = {
+    ...authService.getAuthHeaders(),
     "Content-Type": "application/json",
-    "X-Schema": SCHEMA,
-    ...options.headers,
+    ...(options.headers as Record<string, string> | undefined),
   };
 
   try {
@@ -24,6 +13,11 @@ const apiFetch = async (endpoint: string, options: RequestInit = {}, retries = 3
       ...options,
       headers,
     });
+
+    if (response.status === 401) {
+      authService.notifyUnauthorized();
+      throw new Error("Session expired. Please sign in again.");
+    }
 
     if (response.status === 503 && retries > 0) {
       console.warn(`API 503 (Locked), retrying in ${delay}ms...`);
@@ -36,7 +30,7 @@ const apiFetch = async (endpoint: string, options: RequestInit = {}, retries = 3
       try {
         const errBody = await response.json();
         if (errBody && errBody.error) errorMsg = errBody.error;
-      } catch (e) { /* ignore */ }
+      } catch { /* ignore */ }
       throw new Error(`API Error ${response.status}: ${errorMsg}`);
     }
 
@@ -75,12 +69,12 @@ export const persistenceService = {
         return data[0].value;
       }
       return null;
-    } catch (error) {
+    } catch {
       return null;
     }
   },
 
-  // --- Scene Outfits (New Table Logic) ---
+  // --- Scene Outfits ---
   async saveSceneOutfit(sceneId: string, base64: string) {
     try {
       const existing = await apiFetch(`/rest/v1/scene_outfits?id=${encodeURIComponent(sceneId)}`) as any[];
@@ -89,26 +83,13 @@ export const persistenceService = {
           method: 'PATCH',
           body: JSON.stringify({ image: base64 })
         });
-      } else {
-        return apiFetch(`/rest/v1/scene_outfits`, {
-          method: 'POST',
-          body: JSON.stringify({ id: sceneId, image: base64 })
-        });
       }
+      return apiFetch(`/rest/v1/scene_outfits`, {
+        method: 'POST',
+        body: JSON.stringify({ id: sceneId, image: base64 })
+      });
     } catch (e) {
       console.error("Failed to save scene outfit", e);
-    }
-  },
-
-  async loadSceneOutfit(sceneId: string): Promise<string | null> {
-    try {
-      const result = await apiFetch(`/rest/v1/scene_outfits?id=${encodeURIComponent(sceneId)}`) as any[];
-      if (result && result.length > 0) {
-        return result[0].image;
-      }
-      return null;
-    } catch (e) {
-      return null;
     }
   },
 
@@ -118,22 +99,18 @@ export const persistenceService = {
       const outfits: Record<string, string> = {};
       if (Array.isArray(data)) {
         data.forEach((row: any) => {
-          if (row.id && row.image) {
-            outfits[row.id] = row.image;
-          }
+          if (row.id && row.image) outfits[row.id] = row.image;
         });
       }
       return outfits;
-    } catch (e) {
+    } catch {
       return {};
     }
   },
 
   async deleteSceneOutfit(sceneId: string) {
     try {
-      await apiFetch(`/rest/v1/scene_outfits?id=${encodeURIComponent(sceneId)}`, {
-        method: "DELETE"
-      });
+      await apiFetch(`/rest/v1/scene_outfits?id=${encodeURIComponent(sceneId)}`, { method: "DELETE" });
     } catch (e) {
       console.error("Failed to delete scene outfit", e);
     }
@@ -151,25 +128,19 @@ export const persistenceService = {
 
   // --- Profile Management ---
   async saveProfile(profile: CharacterProfile) {
-    try {
-      const patchRes = await apiFetch(`/rest/v1/profiles?id=${encodeURIComponent(profile.id)}`, {
-        method: "PATCH",
-        body: JSON.stringify({ data: profile })
-      });
-      if (patchRes && patchRes.updated > 0) return;
-      await apiFetch(`/rest/v1/profiles`, {
-        method: "POST",
-        body: JSON.stringify({ id: profile.id, data: profile })
-      });
-    } catch (err) {
-      throw err;
-    }
+    const patchRes = await apiFetch(`/rest/v1/profiles?id=${encodeURIComponent(profile.id)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ data: profile })
+    });
+    if (patchRes && patchRes.updated > 0) return;
+    await apiFetch(`/rest/v1/profiles`, {
+      method: "POST",
+      body: JSON.stringify({ id: profile.id, data: profile })
+    });
   },
 
   async deleteProfile(profileId: string) {
-    await apiFetch(`/rest/v1/profiles?id=${encodeURIComponent(profileId)}`, {
-      method: "DELETE"
-    });
+    await apiFetch(`/rest/v1/profiles?id=${encodeURIComponent(profileId)}`, { method: "DELETE" });
   },
 
   async loadProfiles(): Promise<CharacterProfile[]> {
@@ -178,13 +149,11 @@ export const persistenceService = {
       if (Array.isArray(data)) {
         const profiles = data.map((row: any) => row.data as CharacterProfile);
         const uniqueProfiles = new Map<string, CharacterProfile>();
-        profiles.forEach(p => {
-          if (p && p.id) uniqueProfiles.set(p.id, p);
-        });
+        profiles.forEach(p => { if (p && p.id) uniqueProfiles.set(p.id, p); });
         return Array.from(uniqueProfiles.values());
       }
       return [];
-    } catch (error) {
+    } catch {
       return [];
     }
   },
@@ -197,12 +166,11 @@ export const persistenceService = {
           method: 'PATCH',
           body: JSON.stringify({ image: base64 })
         });
-      } else {
-        return apiFetch(`/rest/v1/identity_images`, {
-          method: 'POST',
-          body: JSON.stringify({ id: profileId, image: base64 })
-        });
       }
+      return apiFetch(`/rest/v1/identity_images`, {
+        method: 'POST',
+        body: JSON.stringify({ id: profileId, image: base64 })
+      });
     } catch (e) {
       console.error("Failed to save identity image", e);
     }
@@ -211,12 +179,116 @@ export const persistenceService = {
   async loadIdentityImage(profileId: string): Promise<string | null> {
     try {
       const result = await apiFetch(`/rest/v1/identity_images?id=${encodeURIComponent(profileId)}`) as any[];
-      if (result && result.length > 0) {
-        return result[0].image;
-      }
+      return result && result.length > 0 ? result[0].image : null;
+    } catch {
       return null;
-    } catch (e) {
-      return null;
+    }
+  },
+
+  // --- Categories (v2.0) ---
+  async loadCategories(): Promise<Category[]> {
+    try {
+      const data = await apiFetch(`/rest/v1/categories`);
+      return Array.isArray(data) ? data : [];
+    } catch {
+      return [];
+    }
+  },
+
+  async saveCategory(category: Category) {
+    const existing = await apiFetch(`/rest/v1/categories?id=${encodeURIComponent(category.id)}`) as any[];
+    if (existing && existing.length > 0) {
+      await apiFetch(`/rest/v1/categories?id=${encodeURIComponent(category.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(category)
+      });
+    } else {
+      await apiFetch(`/rest/v1/categories`, {
+        method: 'POST',
+        body: JSON.stringify({ ...category, created_at: category.created_at || new Date().toISOString() })
+      });
+    }
+  },
+
+  async deleteCategory(categoryId: string) {
+    await apiFetch(`/rest/v1/categories?id=${encodeURIComponent(categoryId)}`, { method: 'DELETE' });
+  },
+
+  // --- Outfits (v2.0) ---
+  async loadOutfits(): Promise<Outfit[]> {
+    try {
+      const data = await apiFetch(`/rest/v1/outfits`);
+      return Array.isArray(data) ? data : [];
+    } catch {
+      return [];
+    }
+  },
+
+  async saveOutfit(outfit: Outfit) {
+    const existing = await apiFetch(`/rest/v1/outfits?id=${encodeURIComponent(outfit.id)}`) as any[];
+    if (existing && existing.length > 0) {
+      await apiFetch(`/rest/v1/outfits?id=${encodeURIComponent(outfit.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(outfit)
+      });
+    } else {
+      await apiFetch(`/rest/v1/outfits`, {
+        method: 'POST',
+        body: JSON.stringify(outfit)
+      });
+    }
+  },
+
+  async deleteOutfit(outfitId: string) {
+    await apiFetch(`/rest/v1/outfits?id=${encodeURIComponent(outfitId)}`, { method: 'DELETE' });
+  },
+
+  // --- Workflows (ReactFlow, v2.0) ---
+  async loadWorkflows(): Promise<WorkflowConfig[]> {
+    try {
+      const data = await apiFetch(`/rest/v1/config_workflows`);
+      return Array.isArray(data) ? data : [];
+    } catch {
+      return [];
+    }
+  },
+
+  async saveWorkflow(workflow: WorkflowConfig) {
+    const payload = { ...workflow, updated_at: new Date().toISOString() };
+    const existing = await apiFetch(`/rest/v1/config_workflows?id=${encodeURIComponent(workflow.id)}`) as any[];
+    if (existing && existing.length > 0) {
+      await apiFetch(`/rest/v1/config_workflows?id=${encodeURIComponent(workflow.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload)
+      });
+    } else {
+      await apiFetch(`/rest/v1/config_workflows`, {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+    }
+  },
+
+  async deleteWorkflow(workflowId: string) {
+    await apiFetch(`/rest/v1/config_workflows?id=${encodeURIComponent(workflowId)}`, { method: 'DELETE' });
+  },
+
+  // --- Analytics / Tracking (v2.0) ---
+  async loadTrackingLogs(limit = 50): Promise<TrackingLog[]> {
+    try {
+      const data = await apiFetch(`/rest/v1/tracking_user?_sort=_created_at:desc&_limit=${limit}`);
+      return Array.isArray(data) ? data : [];
+    } catch {
+      return [];
+    }
+  },
+
+  async getGeneratedCount(): Promise<number> {
+    try {
+      const res = await apiFetch(`/rest/v1/generated_images/_count`);
+      return res?.count ?? 0;
+    } catch {
+      return 0;
     }
   },
 
@@ -240,10 +312,7 @@ export const persistenceService = {
   },
 
   async deleteScene(sceneId: string) {
-    await apiFetch(`/rest/v1/scenes?id=${encodeURIComponent(sceneId)}`, {
-      method: "DELETE"
-    });
-    // Also cleanup outfit
+    await apiFetch(`/rest/v1/scenes?id=${encodeURIComponent(sceneId)}`, { method: "DELETE" });
     await this.deleteSceneOutfit(sceneId);
   },
 
@@ -251,47 +320,27 @@ export const persistenceService = {
     try {
       const data = await apiFetch(`/rest/v1/scenes`);
       if (Array.isArray(data) && data.length > 0) {
-        const scenes = data as Scene[];
         const unique = new Map<string, Scene>();
-        scenes.forEach(s => unique.set(s.id, s));
+        (data as Scene[]).forEach(s => unique.set(s.id, s));
         return Array.from(unique.values());
       }
       return null;
-    } catch (err) {
+    } catch {
       return null;
     }
   },
 
   async saveShotBundles(bundles: ShotBundle[]) {
-    // Save each bundle individually
     for (const bundle of bundles) {
-      try {
-        const existing = await apiFetch(`/rest/v1/shot_bundles?id=${encodeURIComponent(bundle.id)}`) as any[];
-        if (existing && existing.length > 0) {
-          await apiFetch(`/rest/v1/shot_bundles?id=${encodeURIComponent(bundle.id)}`, {
-            method: 'PATCH',
-            body: JSON.stringify(bundle)
-          });
-        } else {
-          await apiFetch(`/rest/v1/shot_bundles`, {
-            method: 'POST',
-            body: JSON.stringify(bundle)
-          });
-        }
-      } catch (e) {
-        console.error(`Failed to save shot bundle ${bundle.id}`, e);
-      }
+      await this.saveShotBundle(bundle);
     }
   },
 
   async loadShotBundles(): Promise<ShotBundle[] | null> {
     try {
       const data = await apiFetch(`/rest/v1/shot_bundles`);
-      if (Array.isArray(data) && data.length > 0) {
-        return data as ShotBundle[];
-      }
-      return null;
-    } catch (err) {
+      return Array.isArray(data) && data.length > 0 ? (data as ShotBundle[]) : null;
+    } catch {
       return null;
     }
   },
@@ -317,9 +366,7 @@ export const persistenceService = {
 
   async deleteShotBundle(bundleId: string) {
     try {
-      await apiFetch(`/rest/v1/shot_bundles?id=${encodeURIComponent(bundleId)}`, {
-        method: 'DELETE'
-      });
+      await apiFetch(`/rest/v1/shot_bundles?id=${encodeURIComponent(bundleId)}`, { method: 'DELETE' });
     } catch (e) {
       console.error(`Failed to delete shot bundle ${bundleId}`, e);
     }
@@ -340,40 +387,58 @@ export const persistenceService = {
   async loadGeneratedImages(sceneId: string, profileId: string): Promise<any[]> {
     try {
       const data = await apiFetch(`/rest/v1/generated_images?scene_id=${encodeURIComponent(sceneId)}&profile_id=${encodeURIComponent(profileId)}`);
-      if (Array.isArray(data)) return data;
-      return [];
-    } catch (e) {
+      return Array.isArray(data) ? data : [];
+    } catch {
       return [];
     }
   },
 
   async loadAllGeneratedImages(): Promise<any[]> {
     try {
-      const data = await apiFetch(`/rest/v1/generated_images`);
-      if (Array.isArray(data)) return data;
-      return [];
-    } catch (e) {
+      const data = await apiFetch(`/rest/v1/generated_images?_sort=_created_at:desc&_limit=200`);
+      return Array.isArray(data) ? data : [];
+    } catch {
       return [];
     }
   },
 
   async deleteGeneratedImage(imageId: string) {
     try {
-      await apiFetch(`/rest/v1/generated_images?id=${encodeURIComponent(imageId)}`, {
-        method: 'DELETE'
-      });
+      await apiFetch(`/rest/v1/generated_images?id=${encodeURIComponent(imageId)}`, { method: 'DELETE' });
     } catch (e) {
       console.error('Failed to delete generated image', e);
     }
   },
 
   // --- Queue Management ---
+  async touchQueueMetadata() {
+    try {
+      const existing = await apiFetch(`/rest/v1/queue_metadata?id=queue_meta`) as any[];
+      const nextVersion = existing && existing.length > 0 ? (Number(existing[0].version) || 0) + 1 : 1;
+      const meta = { id: 'queue_meta', version: nextVersion, last_modified: new Date().toISOString() };
+      if (existing && existing.length > 0) {
+        await apiFetch(`/rest/v1/queue_metadata?id=queue_meta`, {
+          method: 'PATCH',
+          body: JSON.stringify(meta)
+        });
+      } else {
+        await apiFetch(`/rest/v1/queue_metadata`, {
+          method: 'POST',
+          body: JSON.stringify(meta)
+        });
+      }
+    } catch {
+      // ignore metadata touch errors
+    }
+  },
+
   async enqueue(item: QueueItem) {
     try {
       await apiFetch(`/rest/v1/queue`, {
         method: "POST",
         body: JSON.stringify(item)
       });
+      await this.touchQueueMetadata();
     } catch (err) {
       console.error("Failed to enqueue item", err);
     }
@@ -382,9 +447,8 @@ export const persistenceService = {
   async dequeue(itemId: string) {
     if (!itemId) return;
     try {
-      await apiFetch(`/rest/v1/queue?id=${encodeURIComponent(itemId)}`, {
-        method: "DELETE"
-      });
+      await apiFetch(`/rest/v1/queue?id=${encodeURIComponent(itemId)}`, { method: "DELETE" });
+      await this.touchQueueMetadata();
     } catch (err) {
       console.error(`Failed to dequeue item ${itemId}`, err);
     }
@@ -393,9 +457,8 @@ export const persistenceService = {
   async loadQueue(): Promise<QueueItem[]> {
     try {
       const data = await apiFetch(`/rest/v1/queue`);
-      if (Array.isArray(data)) return data as QueueItem[];
-      return [];
-    } catch (error) {
+      return Array.isArray(data) ? (data as QueueItem[]) : [];
+    } catch {
       return [];
     }
   },

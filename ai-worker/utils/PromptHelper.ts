@@ -17,8 +17,8 @@ export const buildSystemOutfitOrDefault = (outfit: Outfit, character: CharacterP
     return `OUTFIT PROTOCOL: ${outfit.outfit_override ?? outfit.description}`;
 }
 
-export const buildUserOutfitOrDefault = (character: CharacterProfile, outfit: Outfit) => {
-    console.log("outfit will be use is", outfit.name);
+export const buildUserOutfitOrDefault = (character: CharacterProfile, outfit: Outfit | null) => {
+    console.log("outfit will be use is", outfit?.name || "default");
     if (!outfit) {
         return `[OUTFIT DESCRIPTION] ${character.base_outfit.top} and ${character.base_outfit.bottom}. Accessories: ${character.base_outfit.accessories || "minimal"}`
     }

@@ -1,7 +1,7 @@
 {
-  "name": "cute-model-ai-studio",
+  "name": "xmodel-ai-studio-frontend",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,7 +12,8 @@
     "@google/genai": "^1.37.0",
     "jszip": "^3.10.1",
     "react": "^19.2.3",
-    "react-dom": "^19.2.3"
+    "react-dom": "^19.2.3",
+    "reactflow": "^11.11.4"
   },
   "devDependencies": {
     "@types/jszip": "^3.4.1",

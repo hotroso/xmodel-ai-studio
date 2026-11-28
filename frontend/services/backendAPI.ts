@@ -1,24 +1,30 @@
-// Backend API Helper
+import { authService, API_URL, SCHEMA } from "./authService";
+
+// Backend API Helper (v2.0 — uses JWT Bearer auth via authService)
 class BackendAPI {
   private baseURL: string;
-  private apiKey: string;
   private schema: string;
 
-  constructor(baseURL: string, apiKey: string, schema: string = 'default') {
+  constructor(baseURL: string = API_URL, schema: string = SCHEMA) {
     this.baseURL = baseURL;
-    this.apiKey = apiKey;
     this.schema = schema;
   }
 
   private getHeaders(contentType: string | null = 'application/json'): Record<string, string> {
     const headers: Record<string, string> = {
-      'apikey': this.apiKey,
-      'X-Schema': this.schema
+      ...authService.getAuthHeaders(),
+      'X-Schema': this.schema,
     };
     if (contentType) {
       headers['Content-Type'] = contentType;
     }
     return headers;
+  }
+
+  private handleUnauthorized(response: Response) {
+    if (response.status === 401) {
+      authService.notifyUnauthorized();
+    }
   }
 
   // CRUD Operations
@@ -28,6 +34,7 @@ class BackendAPI {
     const response = await fetch(url, {
       headers: this.getHeaders()
     });
+    this.handleUnauthorized(response);
     if (!response.ok) throw new Error(`GET failed: ${response.statusText}`);
     return response.json();
   }
@@ -38,6 +45,7 @@ class BackendAPI {
       headers: this.getHeaders(),
       body: JSON.stringify(data)
     });
+    this.handleUnauthorized(response);
     if (!response.ok) throw new Error(`POST failed: ${response.statusText}`);
     return response.json();
   }
@@ -50,6 +58,7 @@ class BackendAPI {
       headers: this.getHeaders(),
       body: JSON.stringify(data)
     });
+    this.handleUnauthorized(response);
     if (!response.ok) throw new Error(`PATCH failed: ${response.statusText}`);
     return response.json();
   }
@@ -61,6 +70,7 @@ class BackendAPI {
       method: 'DELETE',
       headers: this.getHeaders()
     });
+    this.handleUnauthorized(response);
     if (!response.ok) throw new Error(`DELETE failed: ${response.statusText}`);
     return response.json();
   }
@@ -69,35 +79,15 @@ class BackendAPI {
   async uploadImage(file: File | Blob): Promise<any> {
     const formData = new FormData();
     formData.append('file', file);
-    
+
     const response = await fetch(`${this.baseURL}/images`, {
       method: 'POST',
-      headers: { 'apikey': this.apiKey },
+      headers: this.getHeaders(null),
       body: formData
     });
+    this.handleUnauthorized(response);
     if (!response.ok) throw new Error(`Image upload failed: ${response.statusText}`);
     return response.json();
-  }
-
-  async uploadDocument(file: File | Blob): Promise<any> {
-    const formData = new FormData();
-    formData.append('file', file);
-    
-    const response = await fetch(`${this.baseURL}/storage`, {
-      method: 'POST',
-      headers: { 'apikey': this.apiKey },
-      body: formData
-    });
-    if (!response.ok) throw new Error(`Document upload failed: ${response.statusText}`);
-    return response.json();
-  }
-
-  async downloadDocument(hash: string): Promise<Blob> {
-    const response = await fetch(`${this.baseURL}/storage/${hash}`, {
-      headers: this.getHeaders()
-    });
-    if (!response.ok) throw new Error(`Download failed: ${response.statusText}`);
-    return response.blob();
   }
 }
 
