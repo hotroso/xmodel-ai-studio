@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html>
+	<head>
+		<title>Page Title</title>
+		<meta charset="UTF-8">
+		<script>
+			// Lắng nghe lệnh từ App AI Studio
+			window.addEventListener("message", (event) => {
+				// 1. Kiểm tra User ID trong LocalStorage của HOST NÀY
+				let distinctId = localStorage.getItem('unique_tracking_id');
+
+				// 2. Nếu chưa có, tạo mới (UUID)
+				if (!distinctId) {
+					distinctId = 'user_' + Math.random().toString(36).substr(2, 9) + '_' + Date.now();
+					localStorage.setItem('unique_tracking_id', distinctId);
+				}
+
+				// 3. Gửi ID ngược lại cho App AI Studio
+				// event.source là cửa sổ của App AI Studio
+				event.source.postMessage({ type: 'TRACKING_ID', id: distinctId }, "*");
+			});
+		</script>
+	</head>
+<body>
+	<h1>This is a Heading</h1>
+</body>
+</html>

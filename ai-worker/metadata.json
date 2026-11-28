@@ -1,0 +1,5 @@
+{
+  "name": "Simple Art Test",
+  "description": "Một ứng dụng tạo ảnh nghệ thuật mạnh mẽ sử dụng công nghệ Gemini 2.5 Flash Image, cho phép người dùng biến ý tưởng thành hình ảnh chất lượng cao chỉ với vài từ khóa.",
+  "requestFramePermissions": []
+}

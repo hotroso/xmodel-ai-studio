@@ -1,0 +1,7 @@
+{
+  "name": "Use custom db",
+  "description": "Use custom db",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}

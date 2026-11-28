@@ -1,0 +1,126 @@
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    ports:
+      - "${MONGO_PORT:-27017}:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - xmodel-net
+
+  backend:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+    ports:
+      - "${API_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017/modelai}
+      MONGODB_DB: ${MONGODB_DB:-modelai}
+      API_KEYS: ${API_KEYS:-dev-api-key-change-me}
+      RATE_LIMIT: ${RATE_LIMIT:-300}
+      CDN_URL: ${CDN_PUBLIC_URL:-http://localhost:8081/images}
+      CDN_DIR: /data/cdn/images
+      QUEUE_DIR: /data/queue/queue
+      OWNER_NAME: ${OWNER_NAME:-XModel AI Studio}
+    volumes:
+      - cdn_data:/data/cdn
+      - queue_data:/data/queue
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - xmodel-net
+
+  cdn:
+    image: nginx:alpine
+    restart: unless-stopped
+    ports:
+      - "${CDN_PORT:-8081}:80"
+    volumes:
+      - ./cdn/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - cdn_data:/usr/share/nginx/html:ro
+    networks:
+      - xmodel-net
+
+  image-queue:
+    build:
+      context: ./image-queue
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      QUEUE_DIR: /data/queue/queue
+      PROCESSING_DIR: /data/queue/processing
+      LOG_DIR: /data/queue/logs
+      CDN_DIR: /data/cdn/images
+      CDN_BASE_DIR: /data/cdn
+      OWNER_NAME: ${OWNER_NAME:-XModel AI Studio}
+    volumes:
+      - cdn_data:/data/cdn
+      - queue_data:/data/queue
+    networks:
+      - xmodel-net
+
+  ai-worker:
+    build:
+      context: ./ai-worker
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      API_URL: http://backend:3000
+      BACKEND_API_KEY: ${BACKEND_API_KEY:-dev-api-key-change-me}
+      SCHEMA: ${SCHEMA:-default}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      IMG_BB_KEY: ${IMG_BB_KEY:-}
+      CDN_URL: http://cdn/images
+      STORAGE_PATH: /data/cdn/images
+      GENERATION_DELAY_SECONDS: ${GENERATION_DELAY_SECONDS:-20}
+      QUOTA_WAIT_TIME_MINUTES: ${QUOTA_WAIT_TIME_MINUTES:-60}
+    volumes:
+      - cdn_data:/data/cdn:ro
+    networks:
+      - xmodel-net
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:3000}
+        VITE_API_KEY: ${VITE_API_KEY:-dev-api-key-change-me}
+        VITE_CDN_URL: ${VITE_CDN_URL:-http://localhost:8081}
+        VITE_SCHEMA: ${SCHEMA:-default}
+        API_KEY: ${BROWSER_GEMINI_API_KEY:-}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-8080}:80"
+    networks:
+      - xmodel-net
+
+volumes:
+  mongo_data:
+  cdn_data:
+  queue_data:
+
+networks:
+  xmodel-net:
+    driver: bridge

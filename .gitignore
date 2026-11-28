@@ -1,0 +1,33 @@
+# Environment files (never commit real secrets)
+.env
+.env.local
+.env.*.local
+**/.env
+!**/.env.example
+
+# Dependencies
+node_modules/
+**/node_modules/
+**/venv/
+**/__pycache__/
+*.pyc
+
+# Build artifacts
+**/dist/
+**/build/
+*.tsbuildinfo
+
+# Runtime data & logs
+**/logs/*.log
+cdn/images/
+cdn/ori/
+image-queue/queue/*.json
+image-queue/processing/*.json
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
