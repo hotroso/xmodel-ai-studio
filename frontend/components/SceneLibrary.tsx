@@ -1,7 +1,12 @@
 
-import React from 'react';
-import { Scene, GenerationState } from '../types';
-import { SearchIcon, GalleryIcon, PromptIcon, ImageIcon, EditIcon, CopyIcon, TrashIcon, UploadIcon } from './Shared/Icons';
+import React, { useState } from 'react';
+import { Scene, GenerationState, ShotBundle } from '../types';
+import { SearchIcon, GalleryIcon, PromptIcon, ImageIcon, EditIcon, CopyIcon, TrashIcon, UploadIcon, DownloadIcon, MagicIcon } from './Shared/Icons';
+import { SceneGenerateModal } from './Modals/SceneGenerateModal';
+
+const getThumbnailUrl = (originalUrl: string): string => {
+    return originalUrl.replace(/(\.\w+)$/, '_thumb$1');
+};
 
 interface SceneLibraryProps {
     searchTerm: string;
@@ -22,16 +27,26 @@ interface SceneLibraryProps {
     handleCloneScene: (scene: Scene) => void;
     handleDeleteScene: (id: string) => void;
     handleTriggerSceneUpload: (id: string) => void;
-    handleAddToQueue: (id: string) => void;
+    sceneCoverUploadRef: React.RefObject<HTMLInputElement | null>;
+    handleUploadSceneCover: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    handleTriggerSceneCoverUpload: (id: string) => void;
+    onClearImageUrl: (id: string) => void;
+    onToggleImageDisabled: (id: string) => void;
     ITEMS_PER_PAGE: number;
     onExportScenes: () => void;
+    onExportFilteredScenes: () => void;
+    onGenerateAllScenes: (scenesToGenerate: Scene[]) => void;
     importExcludeImages: boolean;
     setImportExcludeImages: (v: boolean) => void;
-    // New Props for Outfit Management
     sceneOutfits: Record<string, string>;
-    onTriggerOutfitUpload: (id: string) => void;
-    onRemoveOutfit: (id: string) => void;
     imageCounts: Record<string, number>;
+    sceneThumbnails?: Record<string, string>;
+    categories: any[];
+    selectedCategoryId: string | null;
+    setSelectedCategoryId: (id: string | null) => void;
+    onRefreshImages: () => void;
+    shotBundles: ShotBundle[];
+    onGenerateScene: (sceneId: string, bundleId: string, outfitId: string | null) => void;
 }
 
 export const SceneLibrary: React.FC<SceneLibraryProps> = ({
@@ -39,21 +54,53 @@ export const SceneLibrary: React.FC<SceneLibraryProps> = ({
     sceneUploadRef, handleUploadToScene, currentPage, setCurrentPage,
     filteredScenes, activeProfileId, genState,
     handleViewPrompt, setViewingSceneImages, setEditingScene,
-    handleCloneScene, handleDeleteScene, handleTriggerSceneUpload, handleAddToQueue,
+    handleCloneScene, handleDeleteScene, handleTriggerSceneUpload,
+    sceneCoverUploadRef, handleUploadSceneCover, handleTriggerSceneCoverUpload,
+    onClearImageUrl, onToggleImageDisabled,
     ITEMS_PER_PAGE,
-    onExportScenes,
-    importExcludeImages,
-    setImportExcludeImages,
+    onExportFilteredScenes,
+    onGenerateAllScenes,
     sceneOutfits,
-    onTriggerOutfitUpload,
-    onRemoveOutfit,
-    imageCounts
+    imageCounts,
+    sceneThumbnails,
+    categories,
+    selectedCategoryId,
+    setSelectedCategoryId,
+    onRefreshImages,
+    shotBundles,
+    onGenerateScene
 }) => {
+
+    const [showGenerateModal, setShowGenerateModal] = useState(false);
+    const [generatingScene, setGeneratingScene] = useState<Scene | null>(null);
+    const [showNoThumbnailOnly, setShowNoThumbnailOnly] = useState(false);
+    const [sceneMenuOpen, setSceneMenuOpen] = useState<string | null>(null);
+    const [selectedBundleId, setSelectedBundleId] = useState<string>('');
+    const [selectedOutfitId, setSelectedOutfitId] = useState<string>('');
+
+    // Filter scenes based on thumbnail availability
+    const displayScenes = showNoThumbnailOnly
+        ? filteredScenes.filter(scene => !sceneThumbnails?.[scene.id])
+        : filteredScenes;
 
     const indexOfLastScene = currentPage * ITEMS_PER_PAGE;
     const indexOfFirstScene = indexOfLastScene - ITEMS_PER_PAGE;
-    const currentScenes = filteredScenes.slice(indexOfFirstScene, indexOfLastScene);
-    const totalPages = Math.ceil(filteredScenes.length / ITEMS_PER_PAGE);
+    const currentScenes = displayScenes.slice(indexOfFirstScene, indexOfLastScene);
+    const totalPages = Math.ceil(displayScenes.length / ITEMS_PER_PAGE);
+
+    const handleOpenGenerateModal = (scene: Scene) => {
+        setGeneratingScene(scene);
+        setShowGenerateModal(true);
+    };
+
+    const handleConfirmGenerate = (bundleId: string, outfitId: string | null) => {
+        if (!generatingScene) {
+            return;
+        }
+        onGenerateScene(generatingScene.id, bundleId, outfitId);
+        setShowGenerateModal(false);
+        setGeneratingScene(null);
+    };
 
     const renderPagination = () => {
         if (totalPages <= 1) return null;
@@ -124,12 +171,60 @@ export const SceneLibrary: React.FC<SceneLibraryProps> = ({
                             />
                             <SearchIcon className="w-4 h-4 text-gray-500 absolute left-3 top-3.5" />
                         </div>
+
+                        {/* Category Filter */}
+                        <div className="relative w-full md:w-48">
+                            <select
+                                value={selectedCategoryId || ""}
+                                onChange={(e) => setSelectedCategoryId(e.target.value || null)}
+                                className="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-sm focus:border-teal-500 outline-none appearance-none cursor-pointer"
+                            >
+                                <option value="">All Categories</option>
+                                {categories.map(cat => (
+                                    <option key={cat.id} value={cat.id}>{cat.name}</option>
+                                ))}
+                            </select>
+                            <div className="absolute right-4 top-3.5 pointer-events-none text-gray-500">
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" /></svg>
+                            </div>
+                        </div>
+
                         <input type="file" ref={importJsonRef} className="hidden" accept=".json" onChange={handleImportJson} />
-                        <button onClick={() => importJsonRef.current?.click()} className="bg-gray-800 hover:bg-gray-700 text-teal-400 border border-teal-500/30 px-5 py-3 rounded-xl font-bold transition-all">Import JSON</button>
-                        <button onClick={onAddScene} className="bg-teal-600 hover:bg-teal-500 text-white px-6 py-3 rounded-xl font-bold shadow-lg shadow-teal-500/20 transition-all">+ New Scene</button>
+                        <button onClick={() => importJsonRef.current?.click()} className="bg-gray-800 hover:bg-gray-700 text-teal-400 border border-teal-500/30 px-4 py-3 rounded-xl font-bold transition-all" title="Import JSON">
+                            <UploadIcon className="w-4 h-4" />
+                        </button>
+
+                        <button onClick={onExportFilteredScenes} className="bg-gray-800 hover:bg-gray-700 text-blue-400 border border-blue-500/30 px-4 py-3 rounded-xl font-bold transition-all" title={`Export ${filteredScenes.length} scenes`}>
+                            <DownloadIcon className="w-4 h-4" />
+                        </button>
+
+                        <button onClick={onRefreshImages} className="bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-white border border-gray-700 px-4 py-3 rounded-xl font-bold transition-all" title="Refresh images">
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
+                        </button>
+
+                        <button
+                            onClick={() => setShowNoThumbnailOnly(!showNoThumbnailOnly)}
+                            className={`px-4 py-3 rounded-xl font-bold transition-all border ${showNoThumbnailOnly
+                                ? 'bg-teal-600 text-white border-teal-500'
+                                : 'bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-white border-gray-700'
+                                }`}
+                            title={showNoThumbnailOnly ? "Show all scenes" : "Show scenes without thumbnails"}
+                        >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+                            </svg>
+                        </button>
+
+                        <button onClick={() => onGenerateAllScenes(displayScenes)} disabled={displayScenes.length === 0} className="bg-purple-600 hover:bg-purple-500 text-white px-4 py-3 rounded-xl font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed" title={`Generate all ${displayScenes.length} scenes`}>
+                            <MagicIcon />
+                        </button>
+
+                        <button onClick={onAddScene} className="bg-teal-600 hover:bg-teal-500 text-white px-6 py-3 rounded-xl font-bold shadow-lg shadow-teal-500/20 transition-all">
+                            + New Scene
+                        </button>
                     </div>
                 </div>
-            </header>
+            </header >
 
             <input type="file" ref={sceneUploadRef} className="hidden" accept="image/*" onChange={handleUploadToScene} />
 
@@ -138,14 +233,36 @@ export const SceneLibrary: React.FC<SceneLibraryProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-8 mb-10">
                 {currentScenes.map(scene => {
                     const isGenerating = genState.currentSceneId === scene.id;
-                    const isInQueue = genState.queue.some(q => q.sceneId === scene.id && q.profileId === activeProfileId);
+                    const isInQueue = genState.queue.some(q => q?.sceneSnapshot?.id === scene?.id && q?.profileSnapshot?.id === activeProfileId);
                     const imageCount = imageCounts[scene.id] || 0;
                     const outfitImage = sceneOutfits[scene.id];
+                    const thumbnail = sceneThumbnails?.[scene.id];
 
                     return (
                         <div key={scene.id} className="bg-gray-800 rounded-3xl border border-gray-700 overflow-hidden hover:border-teal-500/50 transition-all group flex flex-col relative shadow-2xl">
                             <div className="h-64 bg-gray-900 relative overflow-hidden">
-                                <div className="w-full h-full flex flex-col items-center justify-center text-gray-700 bg-gray-900 opacity-40"><GalleryIcon className="w-12 h-12" /></div>
+                                {thumbnail ? (
+                                    <img
+                                        src={getThumbnailUrl(thumbnail)}
+                                        alt={scene.name}
+                                        className="w-full h-full object-cover"
+                                        onError={(e) => {
+                                            e.currentTarget.src = thumbnail;
+                                        }}
+                                    />
+                                ) : (
+                                    <div className="w-full h-full flex flex-col items-center justify-center text-gray-700 bg-gray-900 opacity-40">
+                                        <GalleryIcon className="w-12 h-12" />
+                                    </div>
+                                )}
+
+                                {scene.image && (
+                                    <div className={`absolute top-4 right-16 z-10 ${scene.image.isDisabled ? 'opacity-40 grayscale' : ''}`}>
+                                        <div className={`${scene.image.isDisabled ? 'bg-gray-600/90' : 'bg-blue-600/90'} backdrop-blur-md p-1.5 rounded-xl border border-white/20 text-white`}>
+                                            <ImageIcon className="w-3 h-3" />
+                                        </div>
+                                    </div>
+                                )}
 
                                 {imageCount > 0 && (
                                     <div className="absolute top-4 left-4 bg-black/60 backdrop-blur-md px-3 py-1 rounded-full text-[10px] font-bold text-white border border-white/10 z-10">
@@ -176,37 +293,56 @@ export const SceneLibrary: React.FC<SceneLibraryProps> = ({
                                 </div>
                                 <div className="absolute inset-x-0 bottom-0 p-5 bg-gradient-to-t from-gray-900 to-transparent"><h4 className="font-bold text-xl text-white truncate">{scene.name}</h4></div>
                             </div>
-                            
+
                             <div className="p-5 flex-1 space-y-4">
                                 <p className="text-xs text-gray-400 italic line-clamp-2 leading-relaxed">"{scene.action}"</p>
-                                
-                                {/* Outfit Controls */}
-                                <div className="pt-2 border-t border-gray-700/50 flex items-center justify-between">
-                                    <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Consistency Lock</span>
-                                    <div className="flex gap-1">
-                                        {outfitImage ? (
-                                            <button 
-                                                onClick={() => onRemoveOutfit(scene.id)}
-                                                className="bg-red-900/20 hover:bg-red-900/40 text-red-500 p-2 rounded-lg transition-all border border-red-500/20"
-                                                title="Remove Outfit Lock"
-                                            >
-                                                <TrashIcon className="w-3.5 h-3.5" />
-                                            </button>
-                                        ) : (
-                                            <button 
-                                                onClick={() => onTriggerOutfitUpload(scene.id)}
-                                                className="bg-teal-900/20 hover:bg-teal-600/40 text-teal-400 hover:text-white px-3 py-1.5 rounded-lg transition-all border border-teal-500/20 text-[10px] font-bold uppercase"
-                                            >
-                                                + Set Outfit
-                                            </button>
-                                        )}
-                                    </div>
-                                </div>
                             </div>
 
                             <div className="p-5 bg-gray-900/50 border-t border-gray-700 flex items-center gap-2">
-                                <button title="Upload manually" onClick={() => handleTriggerSceneUpload(scene.id)} className="p-2.5 bg-gray-800 hover:bg-teal-600/20 text-teal-400 rounded-xl transition-all border border-gray-700"><UploadIcon className="w-4 h-4" /></button>
-                                <button onClick={() => handleAddToQueue(scene.id)} disabled={isGenerating || isInQueue} className={`flex-1 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${isGenerating ? 'bg-teal-700/50 text-white animate-pulse' : isInQueue ? 'bg-gray-700 text-gray-500' : 'bg-teal-600 hover:bg-teal-500 text-white shadow-lg shadow-teal-500/10'}`}>{isGenerating ? 'Generating...' : isInQueue ? 'In Queue' : 'Batch Generate'}</button>
+                                <button title="Upload gallery manually" onClick={() => handleTriggerSceneUpload(scene.id)} className="p-2.5 bg-gray-800 hover:bg-teal-600/20 text-teal-400 rounded-xl transition-all border border-gray-700"><UploadIcon className="w-4 h-4" /></button>
+
+                                <div className="relative">
+                                    <button
+                                        title={scene.image ? "Manage image" : "Upload image URL"}
+                                        onClick={() => scene.image ? setSceneMenuOpen(sceneMenuOpen === scene.id ? null : scene.id) : handleTriggerSceneCoverUpload(scene.id)}
+                                        className={`p-2.5 rounded-xl transition-all border ${scene.image
+                                            ? (scene.image.isDisabled ? 'bg-gray-800 text-gray-400 border-gray-700' : 'bg-blue-900/30 text-blue-400 border-blue-500/30')
+                                            : 'bg-gray-800 hover:bg-blue-600/20 text-blue-400 border-gray-700'}`}
+                                    >
+                                        {scene.image ? (scene.image.isDisabled ? <ImageIcon className="w-4 h-4 opacity-50" /> : <EditIcon className="w-4 h-4" />) : <ImageIcon className="w-4 h-4" />}
+                                    </button>
+
+                                    {sceneMenuOpen === scene.id && (
+                                        <>
+                                            <div className="fixed inset-0 z-[60]" onClick={() => setSceneMenuOpen(null)} />
+                                            <div className="absolute bottom-full left-0 mb-2 w-32 bg-gray-800 border border-gray-700 rounded-xl shadow-2xl overflow-hidden z-[70] animate-in slide-in-from-bottom-2">
+                                                <button
+                                                    onClick={() => { onToggleImageDisabled(scene.id); setSceneMenuOpen(null); }}
+                                                    className="w-full text-left px-4 py-2 hover:bg-gray-700 text-[10px] font-bold uppercase transition-colors flex items-center gap-2"
+                                                >
+                                                    <div className={`w-2 h-2 rounded-full ${scene.image?.isDisabled ? 'bg-green-500' : 'bg-yellow-500'}`} />
+                                                    {scene.image?.isDisabled ? 'Enable' : 'Disable'}
+                                                </button>
+                                                <button
+                                                    onClick={() => { onClearImageUrl(scene.id); setSceneMenuOpen(null); }}
+                                                    className="w-full text-left px-4 py-2 hover:bg-red-950 text-red-400 text-[10px] font-bold uppercase transition-colors border-t border-gray-700 flex items-center gap-2"
+                                                >
+                                                    <TrashIcon className="w-3 h-3" />
+                                                    Delete
+                                                </button>
+                                            </div>
+                                        </>
+                                    )}
+                                </div>
+
+                                <button
+                                    onClick={() => handleOpenGenerateModal(scene)}
+                                    className="p-2.5 bg-purple-600/20 hover:bg-purple-600/40 text-purple-400 hover:text-purple-300 rounded-xl transition-all border border-purple-500/30"
+                                    title="Generate this scene"
+                                >
+                                    <MagicIcon className="w-4 h-4" />
+                                </button>
+
                             </div>
                         </div>
                     );
@@ -214,6 +350,24 @@ export const SceneLibrary: React.FC<SceneLibraryProps> = ({
             </div>
 
             {renderPagination()}
-        </div>
+
+            {/* Generate Modal */}
+            {showGenerateModal && generatingScene && (
+                <SceneGenerateModal
+                    isOpen={showGenerateModal}
+                    onClose={() => {
+                        setShowGenerateModal(false);
+                        setGeneratingScene(null);
+                    }}
+                    scene={generatingScene}
+                    shotBundles={shotBundles}
+                    onConfirmGenerateByScene={handleConfirmGenerate}
+                    selectedBundleId={selectedBundleId}
+                    setSelectedBundleId={setSelectedBundleId}
+                    selectedOutfitId={selectedOutfitId}
+                    setSelectedOutfitId={setSelectedOutfitId}
+                />
+            )}
+        </div >
     );
 };

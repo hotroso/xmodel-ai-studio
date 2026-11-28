@@ -22,7 +22,7 @@ export const CharacterProfileView: React.FC<CharacterProfileViewProps> = ({
     handleGenerateIdentity, isGeneratingIdentity
 }) => {
     return (
-        <div className="max-w-4xl space-y-8 animate-in fade-in duration-500 pb-20">
+        <div className="space-y-8 animate-in fade-in duration-500 pb-20">
             <header className="flex flex-col md:flex-row md:justify-between md:items-end border-b border-gray-800 pb-6 gap-4">
                 <div>
                     <h2 className="text-2xl lg:text-3xl font-bold mb-2">Character Identity: <span className="text-teal-400">{activeProfile.name}</span></h2>
@@ -78,14 +78,6 @@ export const CharacterProfileView: React.FC<CharacterProfileViewProps> = ({
                         <InputGroup label="Occupation" vi="Nghề nghiệp" value={activeProfile.background.occupation} onChange={v => updateActiveProfile({ ...activeProfile, background: { ...activeProfile.background, occupation: v } })} />
                     </div>
                 </Section>
-            </div>
-
-            <div className="bg-gray-800 p-6 rounded-3xl border border-gray-700 shadow-xl">
-                <div className="flex items-center gap-2 mb-4">
-                    <PromptIcon />
-                    <h3 className="font-bold text-lg">Identity Lockdown Prompt</h3>
-                </div>
-                <textarea value={activeProfile.core_identity_prompt} onChange={(e) => updateActiveProfile({ ...activeProfile, core_identity_prompt: e.target.value })} className="w-full bg-gray-900 border border-gray-700 rounded-2xl p-6 text-sm text-gray-300 h-64 focus:ring-2 focus:ring-teal-500 outline-none leading-relaxed font-mono resize-none" />
             </div>
 
             {activeProfile.referenceImage && (

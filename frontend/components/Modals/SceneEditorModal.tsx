@@ -1,37 +1,56 @@
 import React, { useState } from 'react';
-import { Scene, ShotBundle, Shot } from '../../types';
+import { Scene, ShotBundle, Shot, Outfit, Category } from '../../types';
+import { persistenceService } from '../../services/persistenceService';
 import { FormInput, Section } from '../Shared/UIComponents';
 import { CameraIcon, CodeIcon } from '../Shared/Icons';
 import { SearchableSelect } from '../Shared/SearchableSelect';
+import { ConfirmModal } from './ConfirmModal';
+import { useToast } from '../../hooks/useToast';
 
 interface SceneEditorModalProps {
     editingScene: Scene | null;
     onClose: () => void;
     onSave: (scene: Scene) => void;
     shotBundles: ShotBundle[];
+    categories: Category[];
+    onCategoryCreate: () => void;
 }
 
-export const SceneEditorModal: React.FC<SceneEditorModalProps> = ({ editingScene, onClose, onSave, shotBundles }) => {
-    // Standard Form State
-    const [selectedBundleId, setSelectedBundleId] = useState<string>(editingScene?.shot_bundle_id || '');
-    const [manualShotsJson, setManualShotsJson] = useState<string>(
-        editingScene?.shots ? JSON.stringify(editingScene.shots, null, 2) : ''
-    );
+export const SceneEditorModal: React.FC<SceneEditorModalProps> = ({ editingScene, onClose, onSave, shotBundles, categories, onCategoryCreate }) => {
+    const { addToast } = useToast();
+
+    // Error Modal State
+    const [errorModal, setErrorModal] = useState<{ show: boolean; title: string; message: string }>({ show: false, title: '', message: '' });
+    const [inputModal, setInputModal] = useState<{ isOpen: boolean; title: string; placeholder: string; onConfirm: (value: string) => void; } | null>(null);
+
+    // Shot Bundle Filter State
 
     // JSON Mode State
     const [isJsonMode, setIsJsonMode] = useState(false);
     const [fullJson, setFullJson] = useState('');
 
-    const handleBundleChange = (bundleId: string) => {
-        setSelectedBundleId(bundleId);
+    // Outfit Logic
+    const [availableOutfits, setAvailableOutfits] = useState<Outfit[]>([]);
 
-        if (bundleId) {
-            const bundle = shotBundles.find(b => b.id === bundleId);
-            if (bundle) {
-                setManualShotsJson(JSON.stringify(bundle.shots, null, 2));
-            }
+    // Category Logic
+    const [categoryId, setCategoryId] = useState<string>(editingScene?.categoryId || '');
+    const handleCreateCategory = async () => {
+        const name = window.prompt("Enter new category name:");
+        if (name) {
+            const newCat: Category = {
+                id: `cat_${Date.now()}`,
+                name: name,
+                created_at: new Date().toISOString()
+            };
+            await persistenceService.saveCategory(newCat);
+            onCategoryCreate();
+            setCategoryId(newCat.id); // Auto-select new category
         }
     };
+
+    React.useEffect(() => {
+        persistenceService.loadOutfits().then(data => setAvailableOutfits(data || []));
+    }, []);
 
     const toggleJsonMode = () => {
         if (!isJsonMode) {
@@ -47,17 +66,8 @@ export const SceneEditorModal: React.FC<SceneEditorModalProps> = ({ editingScene
                 setting: '',
                 view: 'front view',
                 props: '',
-                outfit_changes: '',
-                lighting: '',
-                shots: []
+                lighting: ''
             };
-
-            // Update shots from local state if valid
-            try {
-                if (manualShotsJson.trim()) {
-                    currentScene.shots = JSON.parse(manualShotsJson);
-                }
-            } catch (e) { }
 
             setFullJson(JSON.stringify(currentScene, null, 2));
             setIsJsonMode(true);
@@ -78,27 +88,21 @@ export const SceneEditorModal: React.FC<SceneEditorModalProps> = ({ editingScene
                 // Enforce IDs if missing
                 if (!parsed.id) parsed.id = `scene_${Date.now()}`;
 
-                // Decouple bundle ID logic
-                parsed.shot_bundle_id = undefined;
+                parsed.categoryId = undefined; // JSON source handles raw, but let's ensure cleanup if needed
 
                 onSave(parsed);
             } catch (err) {
-                alert("Invalid JSON data. Please check syntax.");
+                setErrorModal({
+                    show: true,
+                    title: 'Invalid JSON',
+                    message: 'Invalid JSON data. Please check syntax and try again.'
+                });
+                return;
             }
         } else {
             // Save from Form
             const form = e!.currentTarget as HTMLFormElement;
             const formData = new FormData(form);
-
-            let parsedShots: Shot[] | undefined;
-            try {
-                if (manualShotsJson.trim()) {
-                    parsedShots = JSON.parse(manualShotsJson);
-                }
-            } catch (err) {
-                alert("Invalid JSON format for shots!");
-                return;
-            }
 
             const newScene: Scene = {
                 id: editingScene?.id || `scene_${Date.now()}`,
@@ -107,10 +111,8 @@ export const SceneEditorModal: React.FC<SceneEditorModalProps> = ({ editingScene
                 setting: formData.get('setting') as string,
                 view: formData.get('view') as string,
                 props: formData.get('props') as string,
-                outfit_changes: formData.get('outfit') as string,
                 lighting: formData.get('lighting') as string,
-                shots: parsedShots,
-                shot_bundle_id: undefined
+                categoryId: categoryId || undefined
             };
             onSave(newScene);
         }
@@ -165,48 +167,29 @@ export const SceneEditorModal: React.FC<SceneEditorModalProps> = ({ editingScene
                                         <FormInput label="Viewpoint" vi="Góc nhìn" name="view" defaultValue={editingScene?.view} />
                                         <FormInput label="Lighting" vi="Ánh sáng" name="lighting" defaultValue={editingScene?.lighting} />
                                     </div>
-                                    <FormInput label="Outfit Changes" vi="Trang phục đặc biệt" name="outfit" defaultValue={editingScene?.outfit_changes} isTextArea />
+
+                                    {/* Category Section */}
+                                    <div className="bg-gray-900/30 p-4 rounded-xl border border-gray-700/50">
+                                        <div className="flex justify-between items-center mb-2">
+                                            <div className="text-xs font-bold text-teal-400 uppercase tracking-widest">Category</div>
+                                            <button type="button" onClick={handleCreateCategory} className="text-[10px] bg-teal-900/50 hover:bg-teal-600 text-teal-300 hover:text-white px-2 py-1 rounded transition-all border border-teal-500/30 font-bold uppercase">+ New Category</button>
+                                        </div>
+                                        <select
+                                            value={categoryId}
+                                            onChange={e => setCategoryId(e.target.value)}
+                                            className="w-full bg-gray-800 border-none rounded-lg text-xs p-2.5 text-white focus:ring-1 focus:ring-teal-500"
+                                        >
+                                            <option value="">-- No Category --</option>
+                                            {categories.map(c => (
+                                                <option key={c.id} value={c.id}>{c.name}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+
                                     <FormInput label="Props" vi="Đạo cụ" name="props" defaultValue={editingScene?.props || ''} />
                                 </div>
                             </Section>
 
-                            <Section title="Photography Composition" vi="Góc chụp & Bố cục" icon={<CameraIcon />}>
-                                <div className="space-y-4">
-                                    <div>
-                                        <label className="text-[10px] font-black text-teal-400 uppercase tracking-widest mb-1 block">Composition Presets (Gói góc chụp)</label>
-                                        <SearchableSelect
-                                            options={[
-                                                { label: "-- Custom / Manual --", value: "" },
-                                                ...shotBundles
-                                                    .sort((a, b) => a.name.localeCompare(b.name))
-                                                    .map(b => ({
-                                                        label: b.name,
-                                                        value: b.id,
-                                                        subLabel: `${b.shots.length} shots`
-                                                    }))
-                                            ]}
-                                            value={selectedBundleId}
-                                            onChange={handleBundleChange}
-                                            placeholder="Select a bundle..."
-                                        />
-                                    </div>
-
-                                    <div className="relative">
-                                        <label className="text-[10px] font-black text-teal-400 uppercase tracking-widest mb-1 block">Composition Details (JSON)</label>
-                                        <textarea
-                                            value={manualShotsJson}
-                                            onChange={e => setManualShotsJson(e.target.value)}
-                                            className="w-full bg-gray-950/50 border border-gray-700 rounded-xl p-4 text-xs font-mono text-green-400 h-64 focus:border-teal-500 outline-none resize-none leading-relaxed"
-                                            placeholder="Enter shots JSON here..."
-                                        />
-                                        {manualShotsJson.trim() && (
-                                            <div className="absolute top-8 right-4 text-[10px] text-gray-500 font-mono">
-                                                {(() => { try { return JSON.parse(manualShotsJson).length + ' shots defined'; } catch { return 'Invalid JSON'; } })()}
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-                            </Section>
                         </div>
 
                         <div className="mt-8 lg:mt-12 flex gap-4 sticky bottom-0 bg-gray-800 pt-4 border-t border-gray-700">
@@ -216,6 +199,57 @@ export const SceneEditorModal: React.FC<SceneEditorModalProps> = ({ editingScene
                     </form>
                 )}
             </div>
+
+            {/* Input Modal */}
+            {inputModal && (
+                <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+                    <div className="bg-gray-800 border border-gray-700 w-full max-w-md rounded-2xl shadow-2xl overflow-hidden">
+                        <div className="p-6">
+                            <h3 className="text-xl font-bold text-white mb-4">{inputModal.title}</h3>
+                            <input
+                                id="category-input"
+                                type="text"
+                                placeholder={inputModal.placeholder}
+                                className="w-full bg-gray-900 border border-gray-600 rounded-lg p-3 text-white focus:border-teal-500 outline-none"
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                        const value = (e.target as HTMLInputElement).value;
+                                        inputModal.onConfirm(value);
+                                    } else if (e.key === 'Escape') {
+                                        setInputModal(null);
+                                    }
+                                }}
+                                autoFocus
+                            />
+                        </div>
+                        <div className="bg-gray-900/50 p-4 flex gap-3 justify-end border-t border-gray-700">
+                            <button onClick={() => setInputModal(null)} className="px-4 py-2 rounded-lg text-sm font-bold text-gray-400 hover:bg-gray-800 transition-all">Cancel</button>
+                            <button
+                                onClick={() => {
+                                    const input = document.getElementById('category-input') as HTMLInputElement;
+                                    inputModal.onConfirm(input?.value || '');
+                                }}
+                                className="px-4 py-2 rounded-lg text-sm font-bold text-white bg-teal-600 hover:bg-teal-500 shadow-lg transition-all"
+                            >
+                                Create
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Error Modal */}
+            {errorModal.show && (
+                <ConfirmModal
+                    title={errorModal.title}
+                    message={errorModal.message}
+                    onConfirm={() => setErrorModal({ show: false, title: '', message: '' })}
+                    onCancel={() => setErrorModal({ show: false, title: '', message: '' })}
+                    confirmText="OK"
+                    cancelText=""
+                    isDanger={true}
+                />
+            )}
         </div>
     );
 };

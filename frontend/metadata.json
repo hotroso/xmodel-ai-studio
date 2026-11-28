@@ -1,7 +1,5 @@
 {
-  "name": "Use custom db",
-  "description": "Use custom db",
-  "requestFramePermissions": [
-    "camera"
-  ]
+  "name": "Use custom db 222",
+  "description": "Use custom db 222",
+  "requestFramePermissions": []
 }

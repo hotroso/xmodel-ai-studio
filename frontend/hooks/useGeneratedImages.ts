@@ -3,22 +3,22 @@ import { persistenceService } from '../services/persistenceService';
 
 export const useGeneratedImages = (activeProfileId: string) => {
   const [imageCounts, setImageCounts] = useState<Record<string, number>>({});
+  const [sceneThumbnails, setSceneThumbnails] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
 
   const loadImageCounts = async () => {
+    console.log('🔄 Refreshing image counts for profile:', activeProfileId);
     if (!activeProfileId) return;
     setLoading(true);
     try {
-      const allImages = await persistenceService.loadAllGeneratedImages();
-      const counts: Record<string, number> = {};
-      allImages.forEach(img => {
-        if (img.profile_id === activeProfileId) {
-          counts[img.scene_id] = (counts[img.scene_id] || 0) + 1;
-        }
-      });
+      // ✅ OPTIMIZED: Use new stats method with backend groupBy
+      const { counts, thumbnails } = await persistenceService.loadProfileImageStats(activeProfileId);
+      console.log('📊 Loaded stats - Scenes:', Object.keys(counts).length);
+
       setImageCounts(counts);
+      setSceneThumbnails(thumbnails);
     } catch (e) {
-      console.error('Failed to load image counts', e);
+      console.error('❌ Failed to load image counts', e);
     } finally {
       setLoading(false);
     }
@@ -28,5 +28,5 @@ export const useGeneratedImages = (activeProfileId: string) => {
     loadImageCounts();
   }, [activeProfileId]);
 
-  return { imageCounts, loading, refreshImageCounts: loadImageCounts };
+  return { imageCounts, sceneThumbnails, loading, refreshImageCounts: loadImageCounts };
 };

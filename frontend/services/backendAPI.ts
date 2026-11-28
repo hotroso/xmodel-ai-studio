@@ -1,11 +1,11 @@
-import { authService, API_URL, SCHEMA } from "./authService";
+import { authService } from "./authService";
 
-// Backend API Helper (v2.0 — uses JWT Bearer auth via authService)
+// Backend API Helper (v2.1 — JWT Bearer auth via authService)
 class BackendAPI {
   private baseURL: string;
   private schema: string;
 
-  constructor(baseURL: string = API_URL, schema: string = SCHEMA) {
+  constructor(baseURL: string, _apiKey: string = '', schema: string = 'default') {
     this.baseURL = baseURL;
     this.schema = schema;
   }
@@ -21,7 +21,7 @@ class BackendAPI {
     return headers;
   }
 
-  private handleUnauthorized(response: Response) {
+  private checkUnauthorized(response: Response) {
     if (response.status === 401) {
       authService.notifyUnauthorized();
     }
@@ -31,10 +31,8 @@ class BackendAPI {
   async get(table: string, filters: Record<string, any> = {}): Promise<any> {
     const params = new URLSearchParams(filters);
     const url = `${this.baseURL}/rest/v1/${table}?${params}`;
-    const response = await fetch(url, {
-      headers: this.getHeaders()
-    });
-    this.handleUnauthorized(response);
+    const response = await fetch(url, { headers: this.getHeaders() });
+    this.checkUnauthorized(response);
     if (!response.ok) throw new Error(`GET failed: ${response.statusText}`);
     return response.json();
   }
@@ -45,7 +43,7 @@ class BackendAPI {
       headers: this.getHeaders(),
       body: JSON.stringify(data)
     });
-    this.handleUnauthorized(response);
+    this.checkUnauthorized(response);
     if (!response.ok) throw new Error(`POST failed: ${response.statusText}`);
     return response.json();
   }
@@ -58,7 +56,7 @@ class BackendAPI {
       headers: this.getHeaders(),
       body: JSON.stringify(data)
     });
-    this.handleUnauthorized(response);
+    this.checkUnauthorized(response);
     if (!response.ok) throw new Error(`PATCH failed: ${response.statusText}`);
     return response.json();
   }
@@ -70,24 +68,51 @@ class BackendAPI {
       method: 'DELETE',
       headers: this.getHeaders()
     });
-    this.handleUnauthorized(response);
+    this.checkUnauthorized(response);
     if (!response.ok) throw new Error(`DELETE failed: ${response.statusText}`);
     return response.json();
   }
 
   // File Operations
-  async uploadImage(file: File | Blob): Promise<any> {
+  async uploadImage(file: File | Blob, fileName?: string): Promise<any> {
     const formData = new FormData();
-    formData.append('file', file);
+    if (fileName) {
+      formData.append('file', file, fileName);
+    } else {
+      formData.append('file', file);
+    }
 
     const response = await fetch(`${this.baseURL}/images`, {
       method: 'POST',
       headers: this.getHeaders(null),
       body: formData
     });
-    this.handleUnauthorized(response);
+    this.checkUnauthorized(response);
     if (!response.ok) throw new Error(`Image upload failed: ${response.statusText}`);
     return response.json();
+  }
+
+  async uploadDocument(file: File | Blob): Promise<any> {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const response = await fetch(`${this.baseURL}/storage`, {
+      method: 'POST',
+      headers: this.getHeaders(null),
+      body: formData
+    });
+    this.checkUnauthorized(response);
+    if (!response.ok) throw new Error(`Document upload failed: ${response.statusText}`);
+    return response.json();
+  }
+
+  async downloadDocument(hash: string): Promise<Blob> {
+    const response = await fetch(`${this.baseURL}/storage/${hash}`, {
+      headers: this.getHeaders()
+    });
+    this.checkUnauthorized(response);
+    if (!response.ok) throw new Error(`Download failed: ${response.statusText}`);
+    return response.blob();
   }
 }
 

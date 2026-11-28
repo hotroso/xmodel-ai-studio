@@ -3,7 +3,7 @@ import { CharacterProfile, Scene } from './types';
 
 export const INITIAL_CHARACTER: CharacterProfile = {
   id: "char_default",
-  name: "Linh Trang",
+  name: "Test01",
   ethnicity: "Vietnamese (Strictly Northern Vietnamese Kinh, Southeast Asian traits only)",
   age: "23 years old",
   face: {
@@ -44,27 +44,17 @@ export const INITIAL_CHARACTER: CharacterProfile = {
     lighting: "natural daylight",
     composition: "cinematic composition"
   },
-  core_identity_prompt: "A high-quality, realistic photo of Linh Trang, a 23-year-old Vietnamese woman from Hanoi. She has long, straight jet black hair reaching her lower back. Body: fit and toned athletic build with feminine curves, 165cm height, slim waist, toned arms and legs, defined abs. Face: soft rounded oval with noticeably full cheeks, gentle rounded jawline (no sharp V-line), warm light-medium tan skin with golden undertone (classic Northern Vietnamese), medium-wide dark brown eyes with natural double eyelids and soft rounded shape, naturally arched medium thickness dark brown eyebrows, low-to-medium nose bridge with softly rounded button tip (typical Vietnamese nose shape, wider and flatter), full natural rose-pink lips, soft gently prominent cheekbones, small mole near left eye. MUST avoid Chinese, Korean, Japanese, or any East Asian characteristics whatsoever. Strictly Vietnamese Southeast Asian facial structure only – no fox eyes, no pale white skin, no sharp angular bone structure, no K-pop idol look."
 };
 
 export const INITIAL_SCENES: Scene[] = [
   {
     id: "scene_01",
-    name: "Scooter Roadside",
+    name: "This is Test",
     action: "standing on a modern electric scooter",
     setting: "roadside in Vietnam, paved sidewalk, yellow road lines, blurred street-side shops in background",
     view: "side view",
     props: "modern, matte black and grey scooter",
     lighting: "bright natural daylight"
-  },
-  {
-    id: "scene_03",
-    name: "Cafe Moment",
-    action: "sitting at a wooden table with a coffee cup",
-    outfit_changes: "natural smile, casual blouse",
-    setting: "trendy Vietnamese cafe with wooden tables and tropical plants in background",
-    view: "front view",
-    lighting: "soft indoor light"
   }
 ];
 

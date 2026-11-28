@@ -11,7 +11,7 @@ export const fileHandlers = {
         let json = JSON.parse(event.target?.result as string);
         if (json.character) json = json.character;
         else if (json.profile) json = json.profile;
-        
+
         if (json.name) {
           const newId = json.id || `char_${Date.now()}`;
           const newProfile = { ...INITIAL_CHARACTER, ...json, id: newId };
@@ -49,9 +49,9 @@ export const fileHandlers = {
     reader.readAsText(file);
   },
 
-  exportScenes: async () => {
-    const scenes = await persistenceService.loadScenes();
-    const dataStr = JSON.stringify(scenes, null, 2);
+  exportScenes: async (scenes?: Scene[]) => {
+    const scenesToExport = scenes || await persistenceService.loadScenes();
+    const dataStr = JSON.stringify(scenesToExport, null, 2);
     const dataUri = 'data:application/json;charset=utf-8,' + encodeURIComponent(dataStr);
     const link = document.createElement('a');
     link.href = dataUri;
@@ -62,7 +62,7 @@ export const fileHandlers = {
   exportZip: async (profiles: CharacterProfile[], scenes: Scene[]) => {
     const zip = new JSZip();
     const { persistenceService } = await import('../services/persistenceService');
-    
+
     for (const p of profiles) {
       const pF = zip.folder(p.name);
       if (pF) {
@@ -83,7 +83,7 @@ export const fileHandlers = {
         }
       }
     }
-    
+
     zip.file("scenes_config.json", JSON.stringify(scenes, null, 2));
     const blob = await zip.generateAsync({ type: "blob" });
     const url = URL.createObjectURL(blob);
@@ -96,16 +96,16 @@ export const fileHandlers = {
   exportSceneZip: async (scene: Scene, profileId: string) => {
     const zip = new JSZip();
     const { persistenceService } = await import('../services/persistenceService');
-    
+
     const images = await persistenceService.loadGeneratedImages(scene.id, profileId);
-    
+
     for (let i = 0; i < images.length; i++) {
       const r = await fetch(images[i].url);
       const b = await r.blob();
       const filename = images[i].shot_name ? `${images[i].shot_name}_${i + 1}.png` : `img_${i + 1}.png`;
       zip.file(filename, b);
     }
-    
+
     const blob = await zip.generateAsync({ type: "blob" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');

@@ -1,25 +1,27 @@
-import React from 'react';
-import { Scene } from '../../types';
+import React, { useState, useEffect } from 'react';
+import { Scene, GeneratedImage } from '../../types';
+import { persistenceService } from '../../services/persistenceService';
 import { CloseIcon, GalleryIcon, DownloadIcon } from '../Shared/Icons';
+import { ImagePreviewModal } from './ImagePreviewModal';
 
 interface SceneGalleryModalProps {
     scene: Scene;
     activeProfileId: string;
     activeProfileName: string;
     onClose: () => void;
-    onSelectImage: (url: string, sceneName: string) => void;
+    onSelectImage: (image: any) => void;
     onDeleteImage: (url: string) => void;
     onDownloadZip: () => void;
     isDownloading: boolean;
 }
 
 export const SceneGalleryModal: React.FC<SceneGalleryModalProps> = ({ scene, activeProfileId, activeProfileName, onClose, onSelectImage, onDeleteImage, onDownloadZip, isDownloading }) => {
-    const [images, setImages] = React.useState<any[]>([]);
-    const [loading, setLoading] = React.useState(true);
+    const [images, setImages] = useState<GeneratedImage[]>([]);
+    const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+    const [loading, setLoading] = useState(true);
 
-    React.useEffect(() => {
+    useEffect(() => {
         const loadImages = async () => {
-            const { persistenceService } = await import('../../services/persistenceService');
             const imgs = await persistenceService.loadGeneratedImages(scene.id, activeProfileId);
             setImages(imgs);
             setLoading(false);
@@ -65,11 +67,11 @@ export const SceneGalleryModal: React.FC<SceneGalleryModalProps> = ({ scene, act
                         </div>
                     ) : (
                         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                            {images.map((img) => (
+                            {images.map((img, index) => (
                                 <div key={img.id} className="aspect-[2/3] group relative rounded-xl overflow-hidden border border-gray-700 hover:border-teal-500 transition-all">
                                     <img
                                         src={img.url}
-                                        onClick={() => onSelectImage(img.url, scene.name)}
+                                        onClick={() => setLightboxIndex(index)}
                                         className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110 cursor-pointer"
                                     />
                                     <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-all pointer-events-none" />
@@ -94,6 +96,20 @@ export const SceneGalleryModal: React.FC<SceneGalleryModalProps> = ({ scene, act
                     )}
                 </div>
             </div>
+
+            {/* Image Preview Modal with Navigation */}
+            {lightboxIndex !== null && images[lightboxIndex] && (
+                <ImagePreviewModal
+                    image={images[lightboxIndex]}
+                    sceneName={scene.name}
+                    onClose={() => setLightboxIndex(null)}
+                    onSetIdentity={(url) => onSelectImage(images[lightboxIndex])}
+                    onPrev={() => setLightboxIndex(prev => prev! > 0 ? prev! - 1 : images.length - 1)}
+                    onNext={() => setLightboxIndex(prev => prev! < images.length - 1 ? prev! + 1 : 0)}
+                    hasPrev={true}
+                    hasNext={true}
+                />
+            )}
         </div>
     );
 };

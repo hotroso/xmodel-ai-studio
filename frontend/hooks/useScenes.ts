@@ -1,21 +1,41 @@
-import { useState, useMemo } from 'react';
-import { Scene } from '../types';
+import { startTransition, useEffect, useMemo, useState } from 'react';
+import { Category, Scene } from '../types';
 import { persistenceService } from '../services/persistenceService';
 
 export const useScenes = () => {
   const [scenes, setScenes] = useState<Scene[]>([]);
   const [sceneOutfits, setSceneOutfits] = useState<Record<string, string>>({});
   const [searchTerm, setSearchTerm] = useState("");
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
+
+  // Removed auto-load, will be called from App after schema is loaded
 
   const filteredScenes = useMemo(() => {
-    if (!searchTerm.trim()) return scenes;
-    const lowSearch = searchTerm.toLowerCase();
-    return scenes.filter(s =>
-      s.name.toLowerCase().includes(lowSearch) ||
-      s.action.toLowerCase().includes(lowSearch) ||
-      s.setting.toLowerCase().includes(lowSearch)
-    );
-  }, [scenes, searchTerm]);
+    let result = scenes;
+
+    if (selectedCategoryId) {
+      result = result.filter(s => s.categoryId === selectedCategoryId);
+    }
+
+    if (searchTerm.trim()) {
+      const lowSearch = searchTerm.toLowerCase();
+      result = result.filter(s =>
+        s.name.toLowerCase().includes(lowSearch) ||
+        s.action.toLowerCase().includes(lowSearch) ||
+        s.setting.toLowerCase().includes(lowSearch)
+      );
+    }
+
+    // Sort by updated_at (newest first)
+    result = result.sort((a, b) => {
+      const aTime = a.updated_at || a.created_at || '';
+      const bTime = b.updated_at || b.created_at || '';
+      return bTime.localeCompare(aTime);
+    });
+
+    return result;
+  }, [scenes, searchTerm, selectedCategoryId]);
 
   const saveScene = async (scene: Scene) => {
     setScenes(prev => {
@@ -36,6 +56,13 @@ export const useScenes = () => {
     persistenceService.saveScene(nS);
   };
 
+  const refreshCategories = async () => {
+    const cats = await persistenceService.loadCategories();
+    const sorted = cats.sort((a, b) => a.name.localeCompare(b.name));
+    setCategories(sorted);
+    return sorted;
+  };
+
   return {
     scenes,
     setScenes,
@@ -46,6 +73,11 @@ export const useScenes = () => {
     filteredScenes,
     saveScene,
     deleteScene,
-    cloneScene
+    cloneScene,
+    // Category stuff
+    categories,
+    selectedCategoryId,
+    setSelectedCategoryId,
+    refreshCategories
   };
 };

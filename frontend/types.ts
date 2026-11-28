@@ -1,3 +1,4 @@
+
 export interface CharacterFace {
   shape: string;
   eyes: string;
@@ -49,13 +50,13 @@ export interface CharacterProfile {
     lighting: string;
     composition: string;
   };
-  core_identity_prompt: string;
   referenceImage?: string | null;
-  referenceImageHash?: string | null;
+  referenceImageHash?: string;
 }
 
 export interface Shot {
   shot_id: string;
+  shot_name?: string;
   role: string;
   shot_type: string;
   camera_angle: string;
@@ -63,24 +64,51 @@ export interface Shot {
   focus: string;
 }
 
+// XImg represents an image that can be disabled
+export interface XImg {
+  isDisabled: boolean;
+  url: string;
+}
+
+/**
+ * Returns the image URL if it is not disabled and has a valid URL.
+ */
+export const getXImageUrl = (img?: XImg): string | null => {
+  if (img && img.url && !img.isDisabled) {
+    return img.url;
+  }
+  return null;
+};
+
 export interface ShotBundle {
   id: string;
   name: string;
   tags?: string[];
   description: string;
   shots: Shot[];
+  thumbnailUrl?: string;
 }
 
-export interface XImg {
-  isDisabled: boolean;
-  url: string;
+export interface Scene {
+  id: string;
+  name: string;
+  action: string;
+  setting: string;
+  view?: string;
+  props?: string | null;
+  lighting?: string;
+  categoryId?: string; // Link to Category
+  image?: XImg;
+  thumbnailUrl?: string;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface Category {
   id: string;
   name: string;
   tags?: string[];
-  created_at?: string;
+  created_at: string;
 }
 
 export interface Outfit {
@@ -93,45 +121,6 @@ export interface Outfit {
   thumbnailUrl?: string;
 }
 
-export interface Scene {
-  id: string;
-  name: string;
-  action: string;
-  setting: string;
-  view?: string;
-  props?: string | null;
-  lighting?: string;
-  categoryId?: string;
-  outfit_changes?: string;
-  image?: XImg;
-  shots?: Shot[];
-  shot_bundle_id?: string;
-  createdAt?: string;
-  updatedAt?: string;
-}
-
-export interface WorkflowConfig {
-  id: string;
-  name: string;
-  description?: string;
-  nodes: any[];
-  edges: any[];
-  updated_at?: string;
-}
-
-export interface TrackingLog {
-  id?: string;
-  tracking_id: string;
-  time_created: string;
-  time_done?: string;
-  status: 'success' | 'failed';
-  scene_id: string;
-  shot_name: string;
-  profile_id: string;
-  error_message?: string;
-  date_of?: string;
-}
-
 export interface GeneratedImage {
   id: string;
   scene_id: string;
@@ -139,28 +128,62 @@ export interface GeneratedImage {
   shot_id: string | null;
   shot_name: string;
   url: string;
-  outfit_id?: string | null;
   created_at: string;
+  createdAt?: string; //using for adapter with old data
+  outfit_id?: string | null;
+  shot_bundle_id?: string | null;
+  imgBB?: string | null;
 }
 
 export interface QueueItem {
   id: string;
-  sceneId: string;
-  profileId: string;
-  shot?: Shot;
-  status?: 'pending' | 'processing' | 'completed' | 'failed';
-  created_at?: string;
+  shotSnapshot: Shot;
+  sceneSnapshot: Scene;
+  profileSnapshot: CharacterProfile;
+  outfitSnapshot: Outfit;
+  created_at: string;
+  startedAt?: string;
+  completedAt?: string;
+  status: 'pending' | 'processing' | 'completed' | 'failed';
   worker_id?: string;
-  sceneSnapshot?: Scene;
-  profileSnapshot?: CharacterProfile;
-  shotSnapshot?: Shot;
-  outfitSnapshot?: Outfit | null;
 }
 
 export interface GenerationState {
   isGenerating: boolean;
-  isPaused: boolean;
+  isPaused: boolean; // Thêm trạng thái tạm dừng
   currentSceneId: string | null;
   queue: QueueItem[];
   error: string | null;
+}
+
+export interface CDNImage {
+  id: string,
+  filename: string,
+  size: string,
+  url: string,
+  imgInfo: ProcessedImage
+}
+
+export interface ProcessedImage {
+  hash: string;
+  uint8Array: Uint8Array;
+  blob: Blob | null;
+  mimeType: string;
+  ext: string;
+}
+
+export interface OutfitThumbnail {
+  outfit_id: string;
+  url: string;
+  imgBB?: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface SceneThumbnail {
+  scene_id: string;
+  url: string;
+  imgBB?: string | null;
+  created_at?: string;
+  updated_at?: string;
 }

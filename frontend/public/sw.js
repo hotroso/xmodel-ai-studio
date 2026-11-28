@@ -2,8 +2,9 @@
 const IMAGE_CACHE_NAME = 'xmodel-images-v1';
 const DEBUG = true; // Enable detailed logging
 
-// Allowed image domains (customize for your CDN domain)
+// Allowed image domains
 const IMAGE_DOMAINS = [
+  self.location.hostname,
   'localhost',
   '127.0.0.1'
 ];

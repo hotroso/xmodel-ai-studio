@@ -1,6 +1,6 @@
-# 📸 Cute Model AI Studio: Hệ Thống Quản Lý Nhân Vật Nhất Quán
+# 📸 XModel AI Studio: Hệ Thống Quản Lý Nhân Vật Nhất Quán
 
-**Cute Model AI Studio** là một nền tảng chuyên dụng dành cho các nhà sáng tạo nội dung AI, giúp xây dựng và duy trì tính nhất quán của nhân vật (Character Consistency) trên quy mô lớn. Ứng dụng kết hợp sức mạnh của **Gemini 2.5 Flash Image** với hệ thống lưu trữ đám mây **Supabase** để tạo ra một quy trình sản xuất hình ảnh chuyên nghiệp, ổn định và có thể mở rộng.
+**XModel AI Studio** là một nền tảng chuyên dụng dành cho các nhà sáng tạo nội dung AI, giúp xây dựng và duy trì tính nhất quán của nhân vật (Character Consistency) trên quy mô lớn. Ứng dụng kết hợp sức mạnh của **Gemini 2.5 Flash Image** với hệ thống lưu trữ đám mây **Supabase** để tạo ra một quy trình sản xuất hình ảnh chuyên nghiệp, ổn định và có thể mở rộng.
 
 ---
 

@@ -310,6 +310,11 @@ async function seed() {
   };
   await upsertDoc('config_workflows', { _id: workflow._id }, workflow);
   await upsertDoc('queue_metadata', { _id: 'queue_meta' }, { _id: 'queue_meta', id: 'queue_meta', version: 1 });
+  await upsertDoc(
+    'site_config',
+    { _id: 'site_config_id' },
+    { _id: 'site_config_id', id: 'site_config_id', current_schema: SCHEMA, available_schemas: 'default,dev' }
+  );
 
   console.log('✅ Demo seed & sample AI images completed successfully!');
   await closeDb();
